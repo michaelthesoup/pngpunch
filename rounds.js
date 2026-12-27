@@ -5,6 +5,8 @@ const SHOP = [
   { name: "Wrestler", price: 250 },
   { name: "Gunman", price: 500 },
   { name: "Footballer", price: 650 },
+  { name: "Knight", price: 900 },
+  { name: "Gorilla", price: 5000 },
 ];
 
 const ENEMIES = {
@@ -15,6 +17,7 @@ const ENEMIES = {
   Boxer:    { fighter: "Boxer",    health: 0.85, damage: 0.75, coins: 50, cost: 3.5, from: 7 },
   Gunman:   { fighter: "Gunman",   health: 0.8,  damage: 0.65, coins: 60, cost: 4,   from: 8 },
   Footballer: { fighter: "Footballer", health: 0.8, damage: 0.65, coins: 60, cost: 4, from: 8 },
+  Knight:   { fighter: "Knight",   health: 0.8,  damage: 0.55, coins: 70, cost: 4.5, from: 9 },
 };
 const MAX_ENEMIES = 4;
 
@@ -37,7 +40,7 @@ function enemiesForRound(n) {
   return picked;
 }
 
-const MAX_LEVEL = 10;
+const MAX_LEVEL = 99;
 const POINTS_PER_LEVEL = 3;
 const XP_PER_HIT = 1;
 const xpForNextLevel = (level) => 5 + level * 5;
@@ -45,7 +48,7 @@ const xpForNextLevel = (level) => 5 + level * 5;
 const SKILLS = {
   health:    { label: "Health",    perPoint: 5,    text: "+5 health" },
   attack:    { label: "Attack",    perPoint: 0.04, text: "+4% damage" },
-  dexterity: { label: "Dexterity", perPoint: 0.4,  text: "+0.4 dexterity" },
+  dexterity: { label: "Dexterity", perPoint: 0.4,  text: "+0.4 dexterity, better dash back chance" },
 };
 
 const SAVE_KEY = "ball-battle-save-2";
@@ -91,33 +94,56 @@ function buildSkills() {
   const maxed = skills.level >= MAX_LEVEL;
   $("skill-title").textContent = `${progress.selected}: level ${skills.level}`;
   $("skill-xp").textContent = maxed ? "Max level" : `XP: ${skills.xp} / ${xpForNextLevel(skills.level)}`;
+  const chance = refundChance(levelledFighter(progress.selected).dexterity);
+  $("skill-dashes").textContent = `Dash back chance: ${Math.round(chance * 100)}%`;
   $("skill-points").textContent = `Skill points: ${skills.points}`;
 
-  const list = $("skill-list");
-  list.innerHTML = "";
-  for (const [key, skill] of Object.entries(SKILLS)) {
+  skillRows ??= Object.entries(SKILLS).map(([key, skill]) => {
     const row = document.createElement("li");
-    const makeButton = (text, change, disabled) => {
+    const label = document.createElement("span");
+    const makeButton = (text, change) => {
       const button = document.createElement("button");
       button.textContent = text;
       button.title = skill.text;
-      button.disabled = disabled || running;
       button.addEventListener("click", () => {
-        skills.points -= change;
-        skills[key] += change;
+        const current = skillsFor(progress.selected);
+        current.points -= change;
+        current[key] += change;
         save();
-        setupRound();
+        if (running) applySkills();
+        else setupRound();
         buildSkills();
+        button.blur();
       });
       return button;
     };
-    const minus = makeButton("-", -1, skills[key] < 1);
-    const plus = makeButton("+", 1, skills.points < 1);
-    const label = document.createElement("span");
-    label.textContent = `${skill.label}: ${skills[key]} `;
+    const minus = makeButton("-", -1);
+    const plus = makeButton("+", 1);
     row.append(label, minus, " ", plus);
-    list.append(row);
+    $("skill-list").append(row);
+    return { key, skill, label, minus, plus };
+  });
+
+  for (const { key, skill, label, minus, plus } of skillRows) {
+    label.textContent = `${skill.label}: ${skills[key]} `;
+    minus.disabled = skills[key] < 1;
+    plus.disabled = skills.points < 1;
   }
+}
+
+let skillRows = null;
+
+function applySkills() {
+  const player = balls[0];
+  const fighter = levelledFighter(progress.selected);
+  const gained = fighter.health - player.maxHealth;
+  player.maxHealth = fighter.health;
+  player.health = Math.max(1, Math.min(fighter.health, player.health + gained));
+  for (const key of ["damage", "dexterity", "attackBoost", "batDamage", "swordDamage", "bulletDamage", "burstDamage", "ballDamage"]) {
+    if (fighter[key]) player[key] = fighter[key];
+  }
+  if (fighter.sword) player.batDamage = fighter.swordDamage;
+  if (player.holding) equip(player, player.holding);
 }
 
 function levelledFighter(name) {
@@ -131,7 +157,7 @@ function levelledFighter(name) {
     dexterity: base.dexterity + skills.dexterity * SKILLS.dexterity.perPoint,
     attackBoost: boost,
   };
-  for (const key of ["batDamage", "bulletDamage", "burstDamage", "ballDamage"]) {
+  for (const key of ["batDamage", "swordDamage", "bulletDamage", "burstDamage", "ballDamage"]) {
     if (base[key]) fighter[key] = base[key] * boost;
   }
   return fighter;
@@ -146,39 +172,29 @@ const slider = $("arena-size");
 
 let lineup = null;
 
-function setupRound() {
-  if (!lineup || lineup.round !== round) lineup = { round, names: enemiesForRound(round) };
-  const names = lineup.names;
-  resizeArena(800 + names.length * 100);
-
+function enemyFighter(name) {
   const power = 1 + Math.max(0, round - 10) * 0.08;
-  const player = levelledFighter(progress.selected);
-  const entries = [{ fighter: player, team: 0, x: ARENA * 0.18, y: ARENA / 2 }];
+  const scale = ENEMIES[name];
+  let base = fighterNamed(scale.fighter);
+  if (scale.bat) {
+    const thug = fighterNamed("Thug");
+    base = { ...base, bat: thug.bat, batDamage: thug.batDamage };
+  }
+  const enemy = {
+    ...base,
+    health: Math.round(base.health * scale.health * power),
+    damage: base.damage * scale.damage * power,
+    coins: scale.coins,
+  };
+  for (const key of ["batDamage", "swordDamage", "bulletDamage", "burstDamage", "ballDamage"]) {
+    if (base[key]) enemy[key] = base[key] * scale.damage * power;
+  }
+  return enemy;
+}
 
-  names.forEach((name, i) => {
-    const scale = ENEMIES[name];
-    let base = fighterNamed(scale.fighter);
-    if (scale.bat) {
-      const thug = fighterNamed("Thug");
-      base = { ...base, bat: thug.bat, batDamage: thug.batDamage };
-    }
-    const enemy = {
-      ...base,
-      health: Math.round(base.health * scale.health * power),
-      damage: base.damage * scale.damage * power,
-      coins: scale.coins,
-    };
-    for (const key of ["batDamage", "bulletDamage", "burstDamage", "ballDamage"]) {
-      if (base[key]) enemy[key] = base[key] * scale.damage * power;
-    }
-    entries.push({
-      fighter: enemy,
-      team: 1,
-      x: ARENA * (i % 2 ? 0.68 : 0.84),
-      y: (ARENA * (i + 1)) / (names.length + 1),
-    });
-  });
-  setupFight(entries);
+function setupRound() {
+  resizeArena(ROUND_ARENA);
+  setupFight([{ fighter: levelledFighter(progress.selected), team: 0, x: ARENA / 2, y: ARENA / 2 }]);
   balls[0].isYou = true;
 }
 
@@ -189,7 +205,7 @@ const countBox = $("foe-count");
 
 function fillPickers() {
   const chosenFoe = foePicker.value || "Guy";
-  youPicker.replaceChildren(...progress.owned.map((name) => new Option(name, name)));
+  youPicker.replaceChildren(...progress.owned.map((name) => new Option(`${name} (level ${skillsFor(name).level})`, name)));
   youPicker.value = progress.selected;
   foePicker.replaceChildren(...FIGHTERS.map((fighter) => new Option(fighter.name, fighter.name)));
   foePicker.value = chosenFoe;
@@ -227,11 +243,6 @@ function onFightEnd(winningTeam) {
     message.textContent = winningTeam === 0
       ? `K.O.! ${displayName(balls[0])} wins!`
       : "You were knocked out!";
-  } else if (winningTeam === 0) {
-    message.textContent = `Round ${round} cleared!`;
-    progress.best = Math.max(progress.best, round);
-    round++;
-    if (autoBox.checked) countDown(3);
   } else {
     lineup = null;
     message.textContent = `You were knocked out on round ${round}. Your coins are safe.`;
@@ -279,9 +290,9 @@ function updateStats() {
     ["Speed", ball.speed],
     ["Knockback", ball.knockback],
   ];
-  if (ball.bat) rows.push(["Bat damage", tidy(ball.batDamage)]);
+  if (ball.bat) rows.push([ball.sword ? "Sword damage" : "Bat damage", tidy(ball.batDamage)]);
   if (ball.gun) rows.push(["Bullet damage", tidy(ball.bulletDamage)]);
-  if (ball === controlled) rows.push(["Dashes", `${ball.charges} / ${DASH_CHARGES}`], ["Combo", ball.combo]);
+  if (ball === controlled) rows.push(["Dashes", `${ball.charges} / ${ball.dashes}`], ["Combo", ball.combo]);
   if (ball.football) rows.push(["Football damage", tidy(ball.ballDamage)]);
   rows.push(["Control", ball === controlled ? "You (Space to let go)" : "Computer (press Space)"]);
 
@@ -326,20 +337,23 @@ function buildShop() {
       button.disabled = chosen || running;
     } else {
       button.textContent = `Buy: ${item.price} coins`;
-      button.disabled = item !== next || progress.coins < item.price || running;
+      button.disabled = item !== next || progress.coins < item.price;
     }
     button.addEventListener("click", () => {
       if (!owned) {
         progress.coins -= item.price;
         progress.owned.push(item.name);
       }
-      progress.selected = item.name;
+      if (!running) progress.selected = item.name;
       save();
-      if (mode === "rounds") setupRound();
+      if (!running) setupRound();
       refresh();
     });
 
-    row.append(picture, name, button);
+    const level = document.createElement("div");
+    if (owned) level.textContent = `Level ${skillsFor(item.name).level}`;
+
+    row.append(picture, name, level, button);
     list.append(row);
   }
 }
@@ -347,7 +361,6 @@ function buildShop() {
 function refresh() {
   const rounds = mode === "rounds";
   $("sandbox-controls").hidden = rounds;
-  $("auto-label").hidden = !rounds;
   $("round-info").hidden = !rounds;
   $("shop").hidden = !rounds;
   $("mode-rounds").disabled = rounds;
@@ -359,12 +372,12 @@ function refresh() {
   $("name-form").hidden = !naming;
   $("change-name").hidden = naming;
   $("change-name").disabled = running;
+  $("stop").hidden = !(rounds && running);
   buildShop();
   buildSkills();
 }
 
 function setMode(newMode) {
-  cancelCountdown();
   mode = newMode;
   running = false;
   if (mode === "rounds") {
@@ -379,40 +392,25 @@ function setMode(newMode) {
   refresh();
 }
 
-const autoBox = $("auto-next");
-let nextTimer = null;
-autoBox.checked = Boolean(progress.autoNext);
-
-function cancelCountdown() {
-  clearTimeout(nextTimer);
-  nextTimer = null;
-}
-
-function countDown(seconds) {
-  if (seconds === 0) return startFight();
-  message.textContent = `Round ${round} starts in ${seconds}...`;
-  nextTimer = setTimeout(countDown, 1000, seconds - 1);
-}
-
 function startFight() {
-  cancelCountdown();
-  if (mode === "rounds") setupRound();
-  else setupSandbox();
-  running = true;
-  message.textContent = mode === "rounds" ? `Round ${round}: fight!` : "Fight!";
-  sounds.start();
+  if (mode === "rounds") {
+    setupRound();
+    running = true;
+    sendWave();
+  } else {
+    setupSandbox();
+    running = true;
+    message.textContent = "Fight!";
+    sounds.start();
+  }
   refresh();
 }
 
 $("start").addEventListener("click", startFight);
 
-autoBox.addEventListener("change", () => {
-  progress.autoNext = autoBox.checked;
-  save();
-  if (!autoBox.checked && nextTimer) {
-    cancelCountdown();
-    message.textContent = "Press Start round.";
-  }
+$("stop").addEventListener("click", () => {
+  setMode("rounds");
+  message.textContent = `Run ended. You're on round ${round}.`;
 });
 
 $("mode-rounds").addEventListener("click", () => setMode("rounds"));
@@ -421,7 +419,7 @@ $("mode-sandbox").addEventListener("click", () => setMode("sandbox"));
 $("reset-save").addEventListener("click", () => {
   if (!confirm("Erase your coins and unlocked characters?")) return;
   progress = { coins: 0, owned: ["Guy"], selected: "Guy", best: 0, round: 1, skills: {},
-               playerName: progress.playerName, autoNext: progress.autoNext };
+               playerName: progress.playerName };
   round = 1;
   lineup = null;
   save();

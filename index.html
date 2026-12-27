@@ -37,9 +37,9 @@
       </p>
       <p>
         <button id="start">Start</button>
+        <button id="stop" hidden>End run</button>
         <label><input type="checkbox" id="sound" checked> Sound</label>
         <label><input type="checkbox" id="follow" checked> Follow camera</label>
-        <label id="auto-label"><input type="checkbox" id="auto-next"> Auto next round</label>
       </p>
 
       <canvas id="arena" width="700" height="700"></canvas>
@@ -47,12 +47,18 @@
       <table id="stats"></table>
       <p>Press Space to take control. WASD dashes. Tap F just before a hit to parry, or hold it to block.<br>
        You'll face whatever's near your cursor.<br>
-      Click to fire a gun, swing a bat or kick a football. As Guy, press E to pick up or throw a weapon.</p>
+      Click to fire a gun, swing a bat or sword, or kick a football. As Guy, press E to pick up or throw a weapon.</p>
+      <form id="cheat-form" hidden>
+        Cheats: <input id="cheat-input" autocomplete="off">
+        <button>Enter</button>
+        <span id="cheat-note"></span>
+      </form>
     </main>
 
     <aside id="shop">
       <b id="skill-title"></b>
       <div id="skill-xp"></div>
+      <div id="skill-dashes"></div>
       <div id="skill-points"></div>
       <ul id="skill-list"></ul>
       <hr>
@@ -65,8 +71,11 @@
   <script src="fighters.js"></script>
   <script src="sounds.js"></script>
   <script src="game.js"></script>
+  <script src="blood.js"></script>
   <script src="moves.js"></script>
   <script src="football.js"></script>
+  <script src="waves.js"></script>
   <script src="rounds.js"></script>
+  <script src="cheats.js"></script>
 </body>
 </html>

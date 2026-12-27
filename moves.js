@@ -1,7 +1,9 @@
-const DASH_SPEED = 22;
+const DASH_PER_SPEED = 3.6;
 const DASH_TICKS = 18;
-const DASH_CHARGES = 3;
-const RECHARGE_TICKS = 90;
+const STEER_TICKS = 8;
+const REFUND_PER_DEXTERITY = 0.03;
+const MAX_REFUND_CHANCE = 0.4;
+const RECHARGE_TICKS = 150;
 const COMBO_TICKS = 150;
 const COMBO_BONUS = 0.15;
 const WALL_BONUS = 1.3;
@@ -9,6 +11,8 @@ const PARRY_TICKS = 12;
 const PARRY_WAIT = 45;
 const STUN_TICKS = 60;
 const BLOCK_DAMAGE = 0.3;
+
+const refundChance = (dexterity) => Math.min(MAX_REFUND_CHANCE, dexterity * REFUND_PER_DEXTERITY);
 
 const heldKeys = new Set();
 const DASH_KEYS = { KeyW: [0, -1], KeyA: [-1, 0], KeyS: [0, 1], KeyD: [1, 0] };
@@ -18,13 +22,8 @@ const isGuarding = (ball) => ball.parryTicks > 0 || ball.blocking;
 
 function startDash(ball) {
   if (ball.charges < 1 || ball.stun || ball.blocking || ball.thrownBounces || isGrabbing(ball)) return;
-  let x = 0, y = 0;
-  for (const code of heldKeys) {
-    x += DASH_KEYS[code]?.[0] ?? 0;
-    y += DASH_KEYS[code]?.[1] ?? 0;
-  }
-  const length = Math.hypot(x, y);
-  if (!length) return;
+  const [x, y] = heldDirection();
+  if (!x && !y) return;
 
   endVolley(ball);
   ball.charges--;
@@ -32,8 +31,22 @@ function startDash(ball) {
   ball.dashWindow = 60;
   ball.wallHit = false;
   ball.cooldown = 0;
-  ball.vx = (x / length) * DASH_SPEED;
-  ball.vy = (y / length) * DASH_SPEED;
+  aimDash(ball, x, y);
+}
+
+function heldDirection() {
+  let x = 0, y = 0;
+  for (const code of heldKeys) {
+    x += DASH_KEYS[code]?.[0] ?? 0;
+    y += DASH_KEYS[code]?.[1] ?? 0;
+  }
+  return [x, y];
+}
+
+function aimDash(ball, x, y) {
+  const length = Math.hypot(x, y);
+  ball.vx = (x / length) * ball.speed * DASH_PER_SPEED;
+  ball.vy = (y / length) * ball.speed * DASH_PER_SPEED;
 }
 
 function updateMoves() {
@@ -43,7 +56,7 @@ function updateMoves() {
     for (const timer of ["dashing", "dashWindow", "parryTicks", "parryWait", "stun", "comboTimer"]) {
       if (ball[timer] > 0) ball[timer]--;
     }
-    if (ball.charges < DASH_CHARGES && ++ball.recharge >= RECHARGE_TICKS) {
+    if (ball.charges < ball.dashes && ++ball.recharge >= RECHARGE_TICKS) {
       ball.charges++;
       ball.recharge = 0;
     }
@@ -56,10 +69,12 @@ function comboBoost(ball) {
   if (!ball.dashWindow) return 1;
   ball.combo++;
   ball.comboTimer = COMBO_TICKS;
-  ball.charges = Math.min(DASH_CHARGES, ball.charges + 1);
+  const refunded = ball.charges < ball.dashes && Math.random() < refundChance(ball.dexterity);
+  if (refunded) ball.charges++;
   const boost = (1 + (ball.combo - 1) * COMBO_BONUS) * (ball.wallHit ? WALL_BONUS : 1);
   if (ball.wallHit) addShout("WALL HIT!", ball);
   else if (ball.combo > 1) addShout(`COMBO x${ball.combo}!`, ball);
+  else if (refunded) addShout("DASH BACK!", ball);
   ball.dashWindow = 0;
   ball.wallHit = false;
   return boost;
@@ -82,7 +97,7 @@ function parry(ball, attacker) {
   attacker.flash = STUN_TICKS;
 
   ball.parryTicks = ball.parryWait = 0;
-  ball.charges = Math.min(DASH_CHARGES, ball.charges + 1);
+  ball.charges = Math.min(ball.dashes, ball.charges + 1);
   ball.cooldown = attacker.cooldown = 20;
 
   freeze = 12;
@@ -127,14 +142,14 @@ function drawDashes(ball, left, top) {
   if (ball !== controlled) return;
   ctx.lineWidth = 1;
   ctx.strokeStyle = ctx.fillStyle = "black";
-  for (let i = 0; i < DASH_CHARGES; i++) {
+  for (let i = 0; i < ball.dashes; i++) {
     ctx.strokeRect(left + i * 12 + 0.5, top + 2.5, 8, 8);
     if (i < ball.charges) ctx.fillRect(left + i * 12, top + 2, 9, 9);
   }
   if (ball.combo > 1) {
     ctx.font = "bold 18px 'Times New Roman', serif";
     ctx.textAlign = "left";
-    ctx.fillText(`x${ball.combo}`, left + DASH_CHARGES * 12 + 4, top + 12);
+    ctx.fillText(`x${ball.combo}`, left + ball.dashes * 12 + 4, top + 12);
   }
 }
 
@@ -150,7 +165,9 @@ document.addEventListener("keydown", (event) => {
       controlled.parryWait = PARRY_WAIT;
     }
   } else {
-    startDash(controlled);
+    const [x, y] = heldDirection();
+    if (x && y && controlled.dashing > DASH_TICKS - STEER_TICKS) aimDash(controlled, x, y);
+    else startDash(controlled);
   }
 });
 document.addEventListener("keyup", (event) => heldKeys.delete(event.code));

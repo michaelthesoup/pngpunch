@@ -22,8 +22,8 @@ function resizeView() {
 
 function updateCamera(instantly) {
   let x = ARENA / 2, y = ARENA / 2, zoom = view / ARENA;
-  const alive = balls.filter((ball) => ball.health > 0);
-  if (followBox.checked && alive.length) {
+  const alive = [...balls, ...incoming].filter((ball) => ball.health > 0);
+  if (followBox.checked && alive.length && !breakTimer) {
     const xs = alive.map((ball) => ball.x), ys = alive.map((ball) => ball.y);
     const minX = Math.min(...xs), maxX = Math.max(...xs);
     const minY = Math.min(...ys), maxY = Math.max(...ys);
@@ -80,6 +80,7 @@ function createBall(fighter, x, y, team) {
     ...fighter,
     img: loadImage(fighter.image),
     hitImg: loadImage(fighter.hitImage),
+    cleaveImg: loadImage(fighter.cleaveImage),
     hitTimer: 0,
     throwImg: loadImage(fighter.throwImage),
     grabImg: loadImage(fighter.grabImage),
@@ -94,6 +95,9 @@ function createBall(fighter, x, y, team) {
     batImg: loadImage(fighter.bat),
     swing: 0,
     swingWait: 30,
+    cleave: false,
+    cleaved: [],
+    ...(fighter.sword && { bat: fighter.sword, batImg: loadImage(fighter.sword), batDamage: fighter.swordDamage }),
     burst: 0,
     burstWait: 0,
     launched: null,
@@ -108,7 +112,8 @@ function createBall(fighter, x, y, team) {
     team,
     cooldown: 0,
     dead: false,
-    charges: DASH_CHARGES,
+    dashes: fighter.dashes ?? 1,
+    charges: fighter.dashes ?? 1,
     recharge: 0,
     dashing: 0,
     dashWindow: 0,
@@ -132,12 +137,14 @@ function setupFight(entries) {
   freeze = 0;
   shake = 0;
   effects = [];
+  clearBlood();
   grab = null;
   bullets = [];
   footballs = [];
   drops = [];
   thrown = [];
   clicked = false;
+  clearWaves();
   controlled = wantsControl ? balls[0] : null;
   updateCamera(true);
 }
@@ -173,6 +180,7 @@ function update() {
     if (ball.hitTimer > 0 && --ball.hitTimer === 0) ball.pose = null;
   }
 
+  if (mode === "rounds") updateWaves();
   updateMoves();
   if (grab) updateGrab();
 
@@ -182,9 +190,7 @@ function update() {
     if (ball.thrownBounces > 0) {
       updateThrown(ball);
     } else {
-      const foe = nearestFoe(ball);
-      if (!foe) continue;
-      move(ball, foe);
+      move(ball, nearestFoe(ball) || ball);
       bounceOffWalls(ball);
     }
   }
@@ -240,7 +246,7 @@ function move(ball, other) {
   ball.vx += (dx / distance) * pull;
   ball.vy += (dy / distance) * pull;
 
-  const loot = ball.canPickUp && !ball.gun && !ball.bat && nearestDrop(ball);
+  const loot = ball.team === 0 && ball.canPickUp && !ball.gun && !ball.bat && nearestDrop(ball);
   if (loot) {
     const far = Math.hypot(loot.x - ball.x, loot.y - ball.y) || 1;
     ball.vx += ((loot.x - ball.x) / far) * 0.3;
@@ -372,6 +378,8 @@ function exchangeBlows(a, b, nx, ny) {
   effects.push({ type: "number", text: `-${bigHit}`, x: loser.x, y: loser.y - 20, age: 0, life: 55, big: true });
   if (smallHit) effects.push({ type: "number", text: `-${smallHit}`, x: winner.x, y: winner.y + 20, age: 0, life: 45, big: false });
 
+  spill(loser, bigHit);
+  if (smallHit) spill(winner, smallHit);
   landHit(winner, loser);
 
   if (move === "burst") startBurst(winner);
@@ -385,6 +393,7 @@ function landHit(attacker, victim) {
 }
 
 function addNumber(amount, ball, big) {
+  spill(ball, amount);
   effects.push({ type: "number", text: `-${amount}`, x: ball.x, y: ball.y + (big ? -20 : 20), age: 0, life: big ? 55 : 45, big });
 }
 
@@ -469,12 +478,42 @@ function endVolley(ball) {
 
 const SWING_TICKS = 18;
 const BAT_LENGTH = 100;
+const SWORD_LENGTH = 125;
+const CLEAVE_LENGTH = 240;
+const CLEAVE_TICKS = 34;
+const CLEAVE_ARC = 2.4;
+
+const weaponLength = (ball) => (ball.cleave && ball.swing > 0 ? CLEAVE_LENGTH : ball.sword ? SWORD_LENGTH : BAT_LENGTH);
+
+function cleaveAngle(ball) {
+  const progress = 1 - ball.swing / CLEAVE_TICKS;
+  const sweep = Math.min(1, Math.max(0, (progress - 0.35) / 0.4));
+  return -CLEAVE_ARC + CLEAVE_ARC * 2 * sweep * sweep * (3 - 2 * sweep);
+}
+
+function updateCleave(ball) {
+  const side = Math.cos(ball.aim) < 0 ? -1 : 1;
+  const blade = cleaveAngle(ball);
+  if (blade === -CLEAVE_ARC) return;
+  const reach = hitbox(ball).w * 0.6 + CLEAVE_LENGTH;
+  for (const target of balls) {
+    if (!running || !ball.swing) return;
+    if (target.team === ball.team || target.health <= 0 || ball.cleaved.includes(target)) continue;
+    const dx = target.x - ball.x;
+    const dy = target.y - ball.y;
+    const turn = Math.atan2(dy, dx) - ball.aim;
+    const offset = Math.atan2(Math.sin(turn), Math.cos(turn)) * side;
+    if (Math.hypot(dx, dy) > reach + hitbox(target).w || offset < -CLEAVE_ARC || offset > blade) continue;
+    ball.cleaved.push(target);
+    batHit(ball, target);
+  }
+}
 
 function inBatRange(ball, target) {
   const box = hitbox(target);
   const start = hitbox(ball).w * 0.6;
   return [0.4, 0.7, 1].some((part) => {
-    const reach = start + BAT_LENGTH * part;
+    const reach = start + (ball.sword ? SWORD_LENGTH : BAT_LENGTH) * part;
     const x = ball.x + Math.cos(ball.aim) * reach;
     const y = ball.y + Math.sin(ball.aim) * reach;
     return Math.hypot((x - target.x) / box.w, (y - target.y) / box.h) <= 1.1;
@@ -489,13 +528,14 @@ function updateBats() {
     if (!other) continue;
     const manual = playerAim(ball) !== null;
     const facingFoe = (manual && cursorFoe(ball)) || other;
-    ball.aim = Math.atan2(facingFoe.y - ball.y, facingFoe.x - ball.x);
+    if (!(ball.cleave && ball.swing > 0)) ball.aim = Math.atan2(facingFoe.y - ball.y, facingFoe.x - ball.x);
 
     if (isGrabbing(ball) || ball.thrownBounces > 0 || ball.launched) { ball.swing = 0; continue; }
 
     if (ball.swing > 0) {
       ball.swing--;
-      if (ball.swing === SWING_TICKS / 2) {
+      if (ball.cleave) updateCleave(ball);
+      else if (ball.swing === SWING_TICKS / 2) {
         const target = balls.find((b) => b.team !== ball.team && b.health > 0 && inBatRange(ball, b));
         if (target) batHit(ball, target);
       }
@@ -505,42 +545,76 @@ function updateBats() {
     ball.swingWait--;
     const wantsToSwing = manual ? clicked : inBatRange(ball, other);
     if (ball.swingWait <= 0 && wantsToSwing) {
-      ball.swing = SWING_TICKS;
+      ball.cleave = Boolean(ball.sword) && Math.random() < ball.cleaveChance;
+      ball.cleaved = [];
+      ball.swing = ball.cleave ? CLEAVE_TICKS : SWING_TICKS;
       ball.swingWait = manual ? 25 : Math.floor(random(40, 80));
-      ball.hitTimer = SWING_TICKS + 6;
+      ball.hitTimer = ball.swing + (ball.cleave ? 0 : 6);
+      if (ball.cleave) addShout("CLEAVE!", ball);
+      if (ball.sword) sounds.shot(ball.cleave ? ball.cleaveSound : ball.swingSound);
     }
   }
 }
 
 function batHit(ball, target) {
   if (target.parryTicks) return parry(target, ball);
-  const damage = Math.round(ball.batDamage * random(0.7, 1.3));
+  const damage = Math.round(ball.batDamage * (ball.cleave ? ball.cleaveBoost : 1) * random(0.7, 1.3));
   if (target.blocking) return blockHit(target, ball, damage);
   target.health = Math.max(0, target.health - damage);
   target.vx += Math.cos(ball.aim) * ball.knockback;
   target.vy += Math.sin(ball.aim) * ball.knockback;
   target.flash = 12;
-  freeze = 6;
-  shake = Math.max(shake, 12);
+  freeze = ball.cleave ? 9 : 6;
+  shake = Math.max(shake, ball.cleave ? 18 : 12);
   addNumber(damage, target, true);
   effects.push({ type: "burst", x: target.x, y: target.y, age: 0, life: 12 });
-  landHit(ball, target);
+  if (ball.sword) {
+    sounds.strike(ball, target);
+    onHit(ball);
+  } else {
+    landHit(ball, target);
+  }
   checkWinner();
+}
+
+function drawTrail(ball, side, grip, blade) {
+  const inner = grip + CLEAVE_LENGTH * 0.3;
+  const outer = grip + CLEAVE_LENGTH;
+  const slices = 24;
+  const span = blade + CLEAVE_ARC;
+  for (let i = 0; i < slices; i++) {
+    const from = ball.aim + side * (-CLEAVE_ARC + (span * i) / slices);
+    const to = ball.aim + side * (-CLEAVE_ARC + (span * (i + 1)) / slices);
+    const strength = (i + 1) / slices;
+    ctx.fillStyle = `rgba(0, 0, 0, ${0.35 * strength * strength})`;
+    ctx.beginPath();
+    ctx.arc(ball.x, ball.y, outer, from, to, side < 0);
+    ctx.arc(ball.x, ball.y, inner, to, from, side > 0);
+    ctx.fill();
+  }
 }
 
 function drawBat(ball) {
   if (!ball.bat || ball.health === 0) return;
   const side = Math.cos(ball.aim) < 0 ? -1 : 1;
+  const grip = hitbox(ball).w * 0.6;
+  const cleaving = ball.cleave && ball.swing > 0;
 
   let lift = -1.1;
   if (ball.swing > 0) lift = -1.8 + 2.8 * (1 - ball.swing / SWING_TICKS);
+  if (cleaving) {
+    lift = cleaveAngle(ball);
+    if (lift > -CLEAVE_ARC) drawTrail(ball, side, grip, lift);
+  }
 
   ctx.save();
-  ctx.translate(ball.x + Math.cos(ball.aim) * hitbox(ball).w * 0.6, ball.y + Math.sin(ball.aim) * hitbox(ball).w * 0.6);
+  ctx.translate(ball.x + Math.cos(ball.aim) * grip, ball.y + Math.sin(ball.aim) * grip);
+  if (cleaving) ctx.translate(-Math.cos(ball.aim) * grip, -Math.sin(ball.aim) * grip);
   ctx.rotate(ball.aim + lift * side);
+  if (cleaving) ctx.translate(grip, 0);
   if (side < 0) ctx.scale(1, -1);
 
-  drawWeaponShape("bat", ball.batImg);
+  drawWeaponShape(ball.sword ? "sword" : "bat", ball.batImg, weaponLength(ball));
   ctx.restore();
 }
 
@@ -602,7 +676,7 @@ document.addEventListener("keyup", (event) => {
 const PICKUP_RANGE = 170;
 
 function dropWeapon(ball) {
-  const type = ball.gun ? "gun" : ball.bat ? "bat" : null;
+  const type = ball.gun ? "gun" : ball.sword ? "sword" : ball.bat ? "bat" : null;
   if (type) drops.push({ type, x: ball.x, y: ball.y + ball.size * 0.7 });
 }
 
@@ -633,10 +707,14 @@ function equip(ball, type) {
     ball.shotSound = owner.shotSound;
     ball.reload = 40;
   } else {
-    ball.bat = owner.bat;
-    ball.batImg = loadImage(owner.bat);
-    ball.batDamage = owner.batDamage * (ball.attackBoost || 1);
+    ball.bat = owner[type];
+    ball.batImg = loadImage(owner[type]);
+    ball.batDamage = owner[`${type}Damage`] * (ball.attackBoost || 1);
     ball.swingWait = 20;
+    if (type === "sword") {
+      const { sword, swingSound, cleaveSound, strikeSound, cleaveChance, cleaveBoost } = owner;
+      Object.assign(ball, { sword, swingSound, cleaveSound, strikeSound, cleaveChance, cleaveBoost });
+    }
   }
 }
 
@@ -656,7 +734,7 @@ function throwWeapon(ball) {
     vy: Math.sin(angle) * 16,
     spin: 0,
   });
-  ball.holding = ball.gun = ball.bat = null;
+  ball.holding = ball.gun = ball.bat = ball.sword = null;
   ball.swing = 0;
 }
 
@@ -694,7 +772,7 @@ function drawItem(type, img, x, y, angle) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
-  if (type === "bat") ctx.translate(-BAT_LENGTH / 2, 0);
+  if (type !== "gun") ctx.translate(-(type === "sword" ? SWORD_LENGTH : BAT_LENGTH) / 2, 0);
   drawWeaponShape(type, img);
   ctx.restore();
 }
@@ -718,7 +796,7 @@ function drawPrompt() {
   ctx.fillText("Press E", drop.x, drop.y + 34);
 }
 
-function drawWeaponShape(type, img) {
+function drawWeaponShape(type, img, length = type === "sword" ? SWORD_LENGTH : BAT_LENGTH) {
   if (type === "gun") {
     if (isLoaded(img)) {
       const w = 64;
@@ -730,8 +808,13 @@ function drawWeaponShape(type, img) {
       ctx.fillRect(-18, 0, 12, 20);
     }
   } else if (isLoaded(img)) {
-    const h = BAT_LENGTH * (img.naturalHeight / img.naturalWidth);
-    ctx.drawImage(img, 0, -h / 2, BAT_LENGTH, h);
+    const h = length * (img.naturalHeight / img.naturalWidth);
+    ctx.drawImage(img, 0, -h / 2, length, h);
+  } else if (type === "sword") {
+    ctx.fillStyle = "black";
+    ctx.fillRect(0, -3, length * 0.2, 6);
+    ctx.fillRect(length * 0.2, -14, 6, 28);
+    ctx.fillRect(length * 0.2, -5, length * 0.8, 10);
   } else {
     ctx.fillStyle = "black";
     ctx.fillRect(0, -4, BAT_LENGTH * 0.4, 8);
@@ -945,6 +1028,7 @@ function checkWinner() {
   for (const ball of balls) {
     if (ball.health > 0 || ball.dead) continue;
     ball.dead = true;
+    sounds.scream(ball);
     ball.thrownBounces = ball.spin = ball.burst = ball.swing = 0;
     if (grab && (grab.holder === ball || grab.victim === ball)) grab = null;
     endVolley(ball);
@@ -957,6 +1041,10 @@ function checkWinner() {
 
   const standing = [0, 1].filter((team) => balls.some((b) => b.team === team && b.health > 0));
   if (standing.length === 2) return;
+  if (mode === "rounds" && standing[0] === 0) {
+    if (!wavePending()) finishWave();
+    return;
+  }
 
   running = false;
   freeze = 0;
@@ -965,7 +1053,8 @@ function checkWinner() {
   footballs = [];
   for (const ball of balls) ball.thrownBounces = ball.spin = 0;
   shake = 24;
-  sounds.win();
+  if (standing[0] === 0) sounds.win();
+  else sounds.lose();
   onFightEnd(standing[0]);
 }
 
@@ -1006,17 +1095,20 @@ function draw() {
     ctx.strokeRect(line, 0, 0, ARENA);
     ctx.strokeRect(0, line, ARENA, 0);
   }
+  drawBlood();
   ctx.strokeStyle = "black";
   ctx.lineWidth = 4;
   ctx.strokeRect(0, 0, ARENA, ARENA);
 
   for (const ball of balls) drawFighter(ball);
+  incoming.forEach(drawFighter);
   drawLoose();
   for (const ball of balls) drawShield(ball);
   for (const ball of balls) drawGun(ball);
   for (const ball of balls) drawBat(ball);
   drawBullets();
   drawFootballs();
+  drawFlyingBlood();
   drawEffects("burst");
   for (const ball of balls) if (ball.health > 0) drawHealthBar(ball);
   drawEffects("number");
@@ -1036,7 +1128,9 @@ function drawVolleyCounter() {
 
 function drawFighter(ball) {
   let img = ball.img;
-  if (ball.burst > 0 && isLoaded(ball.hitImg)) {
+  if (ball.cleave && ball.swing > 0 && isLoaded(ball.cleaveImg)) {
+    img = ball.cleaveImg;
+  } else if (ball.burst > 0 && isLoaded(ball.hitImg)) {
     img = ball.hitImg;
   } else if (ball.hitTimer > 0) {
     const special = ball.pose === "throw" ? ball.throwImg : ball.pose === "grab" ? ball.grabImg : null;
@@ -1124,6 +1218,7 @@ function loop(time) {
 
   while (waiting >= TICK_MS) {
     updateEffects();
+    updateBlood();
     updateCamera();
     if (running) update();
     waiting -= TICK_MS;

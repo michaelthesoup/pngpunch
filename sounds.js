@@ -38,21 +38,44 @@ function playHit(winner, loser) {
   playFile(pick(choices), () => playFile(pick(spares)));
 }
 
+const RESULT_TYPES = ["mp3", "wav", "ogg", "m4a"];
+const resultPaths = (name) => RESULT_TYPES.map((type) => `sound/${name}.${type}`);
+const findResult = (name) => resultPaths(name).find((path) => !load(path).error);
+
+const RESULT_DELAY = 600;
+
+function playResult(name) {
+  const path = findResult(name);
+  if (!path || !document.getElementById("sound").checked) return;
+  setTimeout(() => {
+    const audio = load(path);
+    audio.currentTime = 0;
+    audio.play().catch((error) => console.warn(`Couldn't play ${path}: ${error.message}`));
+  }, RESULT_DELAY);
+}
+
+const screamPath = (name) => `sound/${name.toLowerCase()}_scream.mp3`;
+
 const sounds = {
+  scream: (ball) => playFile(screamPath(ball.name)),
   start: () => playFile("sound/start.mp3"),
   hit: playHit,
   parry: (a, b) => (load("sound/parry.mp3").error ? playHit(a, b) : playFile("sound/parry.mp3")),
   block: (a, b) => (load("sound/block.mp3").error ? playHit(b, a) : playFile("sound/block.mp3")),
   shot: (path) => playFile(path),
-  win: () => {
-    playFile("sound/start.mp3");
-    playFile("sound/win.mp3");
-  },
+  strike: (a, b) => (load(a.strikeSound).error ? playHit(a, b) : playFile(a.strikeSound)),
+  win: () => playResult("win"),
+  lose: () => playResult("lose"),
 };
 
-["sound/start.mp3", "sound/hit.mp3", "sound/parry.mp3", "sound/block.mp3", "sound/win.mp3"].forEach(load);
+["sound/start.mp3", "sound/hit.mp3", "sound/parry.mp3", "sound/block.mp3"].forEach(load);
+["win", "lose"].flatMap(resultPaths).forEach(load);
 FIGHTERS.forEach((fighter) => {
+  load(screamPath(fighter.name));
   (fighter.hitSounds || []).forEach(load);
   if (fighter.shotSound) load(fighter.shotSound);
   if (fighter.kickSound) load(fighter.kickSound);
+  if (fighter.swingSound) load(fighter.swingSound);
+  if (fighter.cleaveSound) load(fighter.cleaveSound);
+  if (fighter.strikeSound) load(fighter.strikeSound);
 });
