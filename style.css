@@ -1,0 +1,26 @@
+body {
+  background: white;
+  color: black;
+  font-family: "Times New Roman", Times, serif;
+  margin: 8px;
+  text-align: center;
+}
+
+canvas { width: min(var(--arena, 700px), 95vw, 80vh); border: 1px solid black; }
+
+.layout { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 20px; }
+[hidden] { display: none !important; }
+
+#shop { width: 160px; border: 1px solid black; padding: 8px; }
+#shop-list { list-style: none; padding: 0; margin: 8px 0; }
+#shop-list li { border-top: 1px solid black; padding: 8px 0; }
+#shop-list img { height: 80px; max-width: 100%; display: block; margin: 0 auto 4px; }
+#shop-list img.locked { filter: brightness(0); }
+#shop-list img.missing { width: 40px; height: 80px; background: black; }
+
+#skill-list { list-style: none; padding: 0; margin: 8px 0; }
+#skill-list li { margin: 4px 0; }
+
+#stats { margin: 8px auto; border-collapse: collapse; }
+#stats th, #stats td { border: 1px solid black; padding: 2px 10px; text-align: left; }
+#foe-count { width: 3.5em; }

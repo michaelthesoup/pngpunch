@@ -1,0 +1,441 @@
+const SHOP = [
+  { name: "Guy", price: 0 },
+  { name: "Thug", price: 30 },
+  { name: "Boxer", price: 100 },
+  { name: "Wrestler", price: 250 },
+  { name: "Gunman", price: 500 },
+];
+
+const ENEMIES = {
+  Guy:      { fighter: "Guy",      health: 0.75, damage: 0.75, coins: 10, cost: 1,   from: 4 },
+  BatGuy:   { fighter: "Guy",      health: 0.75, damage: 0.45, coins: 15, cost: 1.5, from: 4, bat: true },
+  Thug:     { fighter: "Thug",     health: 0.55, damage: 0.45, coins: 20, cost: 2,   from: 5 },
+  Wrestler: { fighter: "Wrestler", health: 0.8,  damage: 0.75, coins: 40, cost: 3.5, from: 6 },
+  Boxer:    { fighter: "Boxer",    health: 0.85, damage: 0.75, coins: 50, cost: 3.5, from: 7 },
+  Gunman:   { fighter: "Gunman",   health: 0.8,  damage: 0.65, coins: 60, cost: 4,   from: 8 },
+};
+const MAX_ENEMIES = 4;
+
+function enemiesForRound(n) {
+  if (n === 1) return ["Guy"];
+  if (n === 2) return ["BatGuy"];
+  if (n === 3) return ["Guy", "Guy"];
+
+  let budget = 2.5 + (n - 4) * 0.7;
+  const picked = [];
+  while (picked.length < MAX_ENEMIES) {
+    const choices = Object.keys(ENEMIES).filter(
+      (key) => ENEMIES[key].from <= n && ENEMIES[key].cost <= budget
+    );
+    if (!choices.length) break;
+    const choice = choices[Math.floor(Math.random() * choices.length)];
+    picked.push(choice);
+    budget -= ENEMIES[choice].cost;
+  }
+  return picked;
+}
+
+const MAX_LEVEL = 10;
+const POINTS_PER_LEVEL = 3;
+const XP_PER_HIT = 1;
+const xpForNextLevel = (level) => 5 + level * 5;
+
+const SKILLS = {
+  health:    { label: "Health",    perPoint: 5,    text: "+5 health" },
+  attack:    { label: "Attack",    perPoint: 0.04, text: "+4% damage" },
+  dexterity: { label: "Dexterity", perPoint: 0.4,  text: "+0.4 dexterity" },
+};
+
+const SAVE_KEY = "ball-battle-save-2";
+let progress = { coins: 0, owned: ["Guy"], selected: "Guy", best: 0, round: 1, skills: {}, playerName: "" };
+try {
+  progress = { ...progress, ...JSON.parse(localStorage.getItem(SAVE_KEY)) };
+} catch (error) {
+  console.warn("Couldn't read the save", error);
+}
+
+function save() {
+  progress.round = round;
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(progress));
+  } catch (error) {
+    console.warn("Couldn't save", error);
+  }
+}
+
+function skillsFor(name) {
+  progress.skills[name] ??= { level: 1, xp: 0, points: 0, health: 0, attack: 0, dexterity: 0 };
+  return progress.skills[name];
+}
+
+function onHit(attacker) {
+  if (mode !== "rounds" || attacker !== balls[0]) return;
+  const skills = skillsFor(progress.selected);
+  if (skills.level >= MAX_LEVEL) return;
+
+  skills.xp += XP_PER_HIT;
+  if (skills.xp >= xpForNextLevel(skills.level)) {
+    skills.xp = 0;
+    skills.level++;
+    skills.points += POINTS_PER_LEVEL;
+    addShout("LEVEL UP!", attacker);
+  }
+  save();
+  buildSkills();
+}
+
+function buildSkills() {
+  const skills = skillsFor(progress.selected);
+  const maxed = skills.level >= MAX_LEVEL;
+  $("skill-title").textContent = `${progress.selected}: level ${skills.level}`;
+  $("skill-xp").textContent = maxed ? "Max level" : `XP: ${skills.xp} / ${xpForNextLevel(skills.level)}`;
+  $("skill-points").textContent = `Skill points: ${skills.points}`;
+
+  const list = $("skill-list");
+  list.innerHTML = "";
+  for (const [key, skill] of Object.entries(SKILLS)) {
+    const row = document.createElement("li");
+    const makeButton = (text, change, disabled) => {
+      const button = document.createElement("button");
+      button.textContent = text;
+      button.title = skill.text;
+      button.disabled = disabled || running;
+      button.addEventListener("click", () => {
+        skills.points -= change;
+        skills[key] += change;
+        save();
+        setupRound();
+        buildSkills();
+      });
+      return button;
+    };
+    const minus = makeButton("-", -1, skills[key] < 1);
+    const plus = makeButton("+", 1, skills.points < 1);
+    const label = document.createElement("span");
+    label.textContent = `${skill.label}: ${skills[key]} `;
+    row.append(label, minus, " ", plus);
+    list.append(row);
+  }
+}
+
+function levelledFighter(name) {
+  const base = fighterNamed(name);
+  const skills = skillsFor(name);
+  const boost = 1 + skills.attack * SKILLS.attack.perPoint;
+  const fighter = {
+    ...base,
+    health: base.health + skills.health * SKILLS.health.perPoint,
+    damage: base.damage * boost,
+    dexterity: base.dexterity + skills.dexterity * SKILLS.dexterity.perPoint,
+    attackBoost: boost,
+  };
+  for (const key of ["batDamage", "bulletDamage", "burstDamage"]) {
+    if (base[key]) fighter[key] = base[key] * boost;
+  }
+  return fighter;
+}
+
+let mode = "rounds";
+let round = progress.round;
+
+const $ = (id) => document.getElementById(id);
+const fighterNamed = (name) => FIGHTERS.find((fighter) => fighter.name === name);
+const slider = $("arena-size");
+
+let lineup = null;
+
+function setupRound() {
+  if (!lineup || lineup.round !== round) lineup = { round, names: enemiesForRound(round) };
+  const names = lineup.names;
+  resizeArena(800 + names.length * 100);
+
+  const power = 1 + Math.max(0, round - 10) * 0.08;
+  const player = levelledFighter(progress.selected);
+  const entries = [{ fighter: player, team: 0, x: ARENA * 0.18, y: ARENA / 2 }];
+
+  names.forEach((name, i) => {
+    const scale = ENEMIES[name];
+    let base = fighterNamed(scale.fighter);
+    if (scale.bat) {
+      const thug = fighterNamed("Thug");
+      base = { ...base, bat: thug.bat, batDamage: thug.batDamage };
+    }
+    const enemy = {
+      ...base,
+      health: Math.round(base.health * scale.health * power),
+      damage: base.damage * scale.damage * power,
+      coins: scale.coins,
+    };
+    for (const key of ["batDamage", "bulletDamage", "burstDamage"]) {
+      if (base[key]) enemy[key] = base[key] * scale.damage * power;
+    }
+    entries.push({
+      fighter: enemy,
+      team: 1,
+      x: ARENA * (i % 2 ? 0.68 : 0.84),
+      y: (ARENA * (i + 1)) / (names.length + 1),
+    });
+  });
+  setupFight(entries);
+  balls[0].isYou = true;
+}
+
+const MAX_OPPONENTS = 10;
+const youPicker = $("pick-you");
+const foePicker = $("pick-foe");
+const countBox = $("foe-count");
+
+function fillPickers() {
+  const chosenFoe = foePicker.value || "Guy";
+  youPicker.replaceChildren(...progress.owned.map((name) => new Option(name, name)));
+  youPicker.value = progress.selected;
+  foePicker.replaceChildren(...FIGHTERS.map((fighter) => new Option(fighter.name, fighter.name)));
+  foePicker.value = chosenFoe;
+}
+
+function setupSandbox() {
+  const count = Math.max(1, Math.min(MAX_OPPONENTS, Math.round(Number(countBox.value)) || 1));
+  countBox.value = count;
+  const entries = [{ fighter: levelledFighter(progress.selected), team: 0, x: ARENA * 0.15, y: ARENA / 2 }];
+
+  for (let i = 0; i < count; i++) {
+    const column = Math.floor(i / 5);
+    const inColumn = Math.min(5, count - column * 5);
+    entries.push({
+      fighter: fighterNamed(foePicker.value),
+      team: 1,
+      x: ARENA * (0.85 - column * 0.2),
+      y: (ARENA * ((i % 5) + 1)) / (inColumn + 1),
+    });
+  }
+  setupFight(entries);
+  balls[0].isYou = true;
+}
+
+function onKill(ball) {
+  if (mode !== "rounds" || ball.team !== 1) return;
+  progress.coins += ball.coins;
+  effects.push({ type: "number", text: `+${ball.coins} coins`, x: ball.x, y: ball.y, age: 0, life: 70, big: false });
+  save();
+  refresh();
+}
+
+function onFightEnd(winningTeam) {
+  if (mode === "sandbox") {
+    message.textContent = winningTeam === 0
+      ? `K.O.! ${displayName(balls[0])} wins!`
+      : "You were knocked out!";
+  } else if (winningTeam === 0) {
+    message.textContent = `Round ${round} cleared!`;
+    progress.best = Math.max(progress.best, round);
+    round++;
+    if (autoBox.checked) countDown(3);
+  } else {
+    lineup = null;
+    message.textContent = `You were knocked out on round ${round}. Your coins are safe.`;
+    round = 1;
+  }
+  save();
+  refresh();
+}
+
+let editingName = false;
+
+function displayName(ball) {
+  return ball.isYou && progress.playerName ? progress.playerName : ball.name;
+}
+
+$("name-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const name = $("name-input").value.trim();
+  if (!name) return;
+  progress.playerName = name;
+  editingName = false;
+  save();
+  refresh();
+});
+
+$("change-name").addEventListener("click", () => {
+  editingName = true;
+  $("name-input").value = progress.playerName;
+  refresh();
+});
+
+let shownStats = "";
+
+function updateStats() {
+  const ball = controlled || balls.find((b) => b.isYou) || balls[0];
+  if (!ball) return;
+  const tidy = (number) => Math.round(number * 10) / 10;
+
+  const rows = [
+    ["Name", displayName(ball)],
+    ["Character", mode === "rounds" ? `${ball.name}, level ${skillsFor(ball.name).level}` : ball.name],
+    ["Health", `${ball.health} / ${ball.maxHealth}`],
+    ["Punch damage", tidy(ball.damage)],
+    ["Dexterity", tidy(ball.dexterity)],
+    ["Speed", ball.speed],
+    ["Knockback", ball.knockback],
+  ];
+  if (ball.bat) rows.push(["Bat damage", tidy(ball.batDamage)]);
+  if (ball.gun) rows.push(["Bullet damage", tidy(ball.bulletDamage)]);
+  rows.push(["Control", ball === controlled ? "You (Space to let go)" : "Computer (press Space)"]);
+
+  const text = JSON.stringify(rows);
+  if (text === shownStats) return;
+  shownStats = text;
+
+  $("stats").replaceChildren(...rows.map(([label, value]) => {
+    const row = document.createElement("tr");
+    const heading = document.createElement("th");
+    const cell = document.createElement("td");
+    heading.textContent = label;
+    cell.textContent = value;
+    row.append(heading, cell);
+    return row;
+  }));
+}
+
+function buildShop() {
+  const list = $("shop-list");
+  list.innerHTML = "";
+  const next = SHOP.find((item) => !progress.owned.includes(item.name));
+
+  for (const item of SHOP) {
+    const fighter = fighterNamed(item.name);
+    const owned = progress.owned.includes(item.name);
+    const row = document.createElement("li");
+
+    const picture = document.createElement("img");
+    picture.src = fighter.image;
+    picture.alt = "";
+    picture.onerror = () => picture.classList.add("missing");
+    if (!owned) picture.classList.add("locked");
+
+    const name = document.createElement("div");
+    name.textContent = owned || item === next ? item.name : "???";
+
+    const button = document.createElement("button");
+    if (owned) {
+      const chosen = progress.selected === item.name;
+      button.textContent = chosen ? "Selected" : "Select";
+      button.disabled = chosen || running;
+    } else {
+      button.textContent = `Buy: ${item.price} coins`;
+      button.disabled = item !== next || progress.coins < item.price || running;
+    }
+    button.addEventListener("click", () => {
+      if (!owned) {
+        progress.coins -= item.price;
+        progress.owned.push(item.name);
+      }
+      progress.selected = item.name;
+      save();
+      if (mode === "rounds") setupRound();
+      refresh();
+    });
+
+    row.append(picture, name, button);
+    list.append(row);
+  }
+}
+
+function refresh() {
+  const rounds = mode === "rounds";
+  $("sandbox-controls").hidden = rounds;
+  $("auto-label").hidden = !rounds;
+  $("round-info").hidden = !rounds;
+  $("shop").hidden = !rounds;
+  $("mode-rounds").disabled = rounds;
+  $("mode-sandbox").disabled = !rounds;
+  $("status").textContent = `Round ${round} | Coins: ${progress.coins} | Best: ${progress.best}`;
+  $("start").textContent = rounds ? `Start round ${round}` : "Start";
+  $("start").disabled = rounds && (running || !progress.playerName);
+  const naming = !progress.playerName || editingName;
+  $("name-form").hidden = !naming;
+  $("change-name").hidden = naming;
+  $("change-name").disabled = running;
+  buildShop();
+  buildSkills();
+}
+
+function setMode(newMode) {
+  cancelCountdown();
+  mode = newMode;
+  running = false;
+  if (mode === "rounds") {
+    setupRound();
+    message.textContent = "Press Start round.";
+  } else {
+    resizeArena(Number(slider.value));
+    fillPickers();
+    setupSandbox();
+    message.textContent = "Pick your opponents and press Start.";
+  }
+  refresh();
+}
+
+const autoBox = $("auto-next");
+let nextTimer = null;
+autoBox.checked = Boolean(progress.autoNext);
+
+function cancelCountdown() {
+  clearTimeout(nextTimer);
+  nextTimer = null;
+}
+
+function countDown(seconds) {
+  if (seconds === 0) return startFight();
+  message.textContent = `Round ${round} starts in ${seconds}...`;
+  nextTimer = setTimeout(countDown, 1000, seconds - 1);
+}
+
+function startFight() {
+  cancelCountdown();
+  if (mode === "rounds") setupRound();
+  else setupSandbox();
+  running = true;
+  message.textContent = mode === "rounds" ? `Round ${round}: fight!` : "Fight!";
+  sounds.start();
+  refresh();
+}
+
+$("start").addEventListener("click", startFight);
+
+autoBox.addEventListener("change", () => {
+  progress.autoNext = autoBox.checked;
+  save();
+  if (!autoBox.checked && nextTimer) {
+    cancelCountdown();
+    message.textContent = "Press Start round.";
+  }
+});
+
+$("mode-rounds").addEventListener("click", () => setMode("rounds"));
+$("mode-sandbox").addEventListener("click", () => setMode("sandbox"));
+
+$("reset-save").addEventListener("click", () => {
+  if (!confirm("Erase your coins and unlocked characters?")) return;
+  progress = { coins: 0, owned: ["Guy"], selected: "Guy", best: 0, round: 1, skills: {},
+               playerName: progress.playerName, autoNext: progress.autoNext };
+  round = 1;
+  lineup = null;
+  save();
+  setMode("rounds");
+});
+
+youPicker.addEventListener("change", () => {
+  progress.selected = youPicker.value;
+  save();
+  setMode("sandbox");
+});
+foePicker.addEventListener("change", () => setMode("sandbox"));
+countBox.addEventListener("change", () => setMode("sandbox"));
+
+slider.addEventListener("input", () => {
+  $("arena-label").textContent = slider.value;
+  setMode("sandbox");
+});
+
+setMode("rounds");
+requestAnimationFrame(loop);
