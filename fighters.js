@@ -75,4 +75,17 @@ const FIGHTERS = [
     canPickUp: true,
     health: 60, damage: 6, dexterity: 3, knockback: 8, speed: 6, size: 90,
   },
+  {
+    name: "Footballer",
+    hitSounds: ["sound/footballer_hit.mp3", "sound/footballer_hit1.mp3", "sound/footballer_hit2.mp3", "sound/footballer_hit3.mp3"],
+    kickSound: "sound/footballer_kick.mp3",
+    color: "black",
+    image: "images/footballer.png",
+    hitImage: "images/footballer_hit.png",
+    facesRight: true,
+    football: "images/football.png",
+    noPunch: true,
+    ballDamage: 11,
+    health: 100, damage: 7, dexterity: 5, knockback: 9, speed: 6, size: 90,
+  },
 ];

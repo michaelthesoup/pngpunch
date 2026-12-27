@@ -108,6 +108,19 @@ function createBall(fighter, x, y, team) {
     team,
     cooldown: 0,
     dead: false,
+    charges: DASH_CHARGES,
+    recharge: 0,
+    dashing: 0,
+    dashWindow: 0,
+    wallHit: false,
+    combo: 0,
+    comboTimer: 0,
+    lastHealth: fighter.health,
+    blocking: false,
+    parryTicks: 0,
+    parryWait: 0,
+    stun: 0,
+    kickWait: 60,
     deadTicks: 0,
     vx: Math.cos(angle) * fighter.speed,
     vy: Math.sin(angle) * fighter.speed,
@@ -121,6 +134,7 @@ function setupFight(entries) {
   effects = [];
   grab = null;
   bullets = [];
+  footballs = [];
   drops = [];
   thrown = [];
   clicked = false;
@@ -159,6 +173,7 @@ function update() {
     if (ball.hitTimer > 0 && --ball.hitTimer === 0) ball.pose = null;
   }
 
+  updateMoves();
   if (grab) updateGrab();
 
   for (const ball of balls) {
@@ -186,6 +201,7 @@ function update() {
   updateBats();
   updateBullets();
   updateThrownWeapons();
+  updateFootballs();
   clicked = false;
 
   for (const ball of balls) {
@@ -198,6 +214,20 @@ function update() {
 function move(ball, other) {
   if (ball.launched) return fly(ball);
 
+  if (ball.dashing || ball.stun || ball.blocking) {
+    let slow = 1;
+    if (ball.stun) slow = 0.93;
+    if (ball.blocking) {
+      const speed = Math.hypot(ball.vx, ball.vy) || 1;
+      slow = (speed + (ball.speed * 0.35 - speed) * 0.2) / speed;
+    }
+    ball.vx *= slow;
+    ball.vy *= slow;
+    ball.x += ball.vx;
+    ball.y += ball.vy;
+    return;
+  }
+
   if (--ball.paceTimer <= 0) {
     ball.pace = ball.speed * random(0.5, 1.7);
     ball.paceTimer = random(30, 90);
@@ -206,8 +236,9 @@ function move(ball, other) {
   const dx = other.x - ball.x;
   const dy = other.y - ball.y;
   const distance = Math.hypot(dx, dy) || 1;
-  ball.vx += (dx / distance) * 0.08;
-  ball.vy += (dy / distance) * 0.08;
+  const pull = ball.noPunch ? -0.08 : 0.08;
+  ball.vx += (dx / distance) * pull;
+  ball.vy += (dy / distance) * pull;
 
   const loot = ball.canPickUp && !ball.gun && !ball.bat && nearestDrop(ball);
   if (loot) {
@@ -238,6 +269,7 @@ function bounceOffWalls(ball) {
 
   if (bounced) {
     if (fast) shake = Math.max(shake, 5);
+    if (ball.dashWindow) ball.wallHit = true;
     if (ball.launched) tryReturn(ball);
   }
   return bounced;
@@ -277,13 +309,28 @@ function handleCollision(a, b) {
 }
 
 function exchangeBlows(a, b, nx, ny) {
-  const aWins = Math.random() < a.dexterity / (a.dexterity + b.dexterity);
+  const guard = [a, b].find(isGuarding);
+  if (guard) {
+    const attacker = guard === a ? b : a;
+    if (attacker.noPunch) return;
+    if (guard.parryTicks) return parry(guard, attacker);
+    return blockHit(guard, attacker, attacker.stun ? 0 : attacker.damage * random(1, 1.6));
+  }
+
+  if (a.noPunch && b.noPunch) return sounds.hit(a, b);
+
+  let chance = a.dexterity / (a.dexterity + b.dexterity);
+  if (Boolean(a.dashing) !== Boolean(b.dashing)) chance = a.dashing ? 1 : 0;
+  if (Boolean(a.stun) !== Boolean(b.stun)) chance = a.stun ? 0 : 1;
+  if (a.noPunch || b.noPunch) chance = a.noPunch ? 0 : 1;
+  const aWins = Math.random() < chance;
   const winner = aWins ? a : b;
   const loser = aWins ? b : a;
   const away = aWins ? 1 : -1;
 
-  const bigHit = Math.round(winner.damage * random(1, 1.6));
-  const smallHit = Math.round(loser.damage * random(0.3, 0.7));
+  const clean = winner.dashWindow > 0 || loser.stun > 0;
+  const bigHit = Math.round(winner.damage * random(1, 1.6) * comboBoost(winner));
+  const smallHit = clean || loser.noPunch ? 0 : Math.round(loser.damage * random(0.3, 0.7));
 
   loser.health = Math.max(0, loser.health - bigHit);
   winner.health = Math.max(0, winner.health - smallHit);
@@ -302,7 +349,7 @@ function exchangeBlows(a, b, nx, ny) {
   if (move === "throw" || move === "grab") {
     if (move === "throw") startThrow(winner, loser);
     if (move === "grab") startGrab(winner, loser);
-    addNumber(smallHit, winner, false);
+    if (smallHit) addNumber(smallHit, winner, false);
     landHit(winner, loser);
     checkWinner();
     return;
@@ -323,7 +370,7 @@ function exchangeBlows(a, b, nx, ny) {
   const y = (a.y + b.y) / 2;
   effects.push({ type: "burst", x, y, age: 0, life: 14 });
   effects.push({ type: "number", text: `-${bigHit}`, x: loser.x, y: loser.y - 20, age: 0, life: 55, big: true });
-  effects.push({ type: "number", text: `-${smallHit}`, x: winner.x, y: winner.y + 20, age: 0, life: 45, big: false });
+  if (smallHit) effects.push({ type: "number", text: `-${smallHit}`, x: winner.x, y: winner.y + 20, age: 0, life: 45, big: false });
 
   landHit(winner, loser);
 
@@ -390,6 +437,8 @@ function tryReturn(ball) {
 }
 
 function volleyHit(puncher, victim) {
+  if (victim.parryTicks) return parry(victim, puncher);
+  if (victim.blocking) return blockHit(victim, puncher, puncher.damage * 1.2);
   puncher.volley++;
   const damage = Math.round(puncher.damage * (1.2 + puncher.volley * 0.3));
   victim.health = Math.max(0, victim.health - damage);
@@ -435,7 +484,7 @@ function inBatRange(ball, target) {
 function updateBats() {
   for (const ball of balls) {
     if (!running) return;
-    if (!ball.bat || ball.health <= 0) continue;
+    if (!ball.bat || ball.health <= 0 || !canAct(ball)) continue;
     const other = nearestFoe(ball);
     if (!other) continue;
     const manual = playerAim(ball) !== null;
@@ -464,7 +513,9 @@ function updateBats() {
 }
 
 function batHit(ball, target) {
+  if (target.parryTicks) return parry(target, ball);
   const damage = Math.round(ball.batDamage * random(0.7, 1.3));
+  if (target.blocking) return blockHit(target, ball, damage);
   target.health = Math.max(0, target.health - damage);
   target.vx += Math.cos(ball.aim) * ball.knockback;
   target.vy += Math.sin(ball.aim) * ball.knockback;
@@ -525,7 +576,7 @@ function trackPointer(event) {
 canvas.addEventListener("pointermove", trackPointer);
 canvas.addEventListener("pointerdown", (event) => {
   trackPointer(event);
-  if (running && controlled) clicked = true;
+  if (running && controlled && canAct(controlled)) clicked = true;
 });
 canvas.addEventListener("pointerleave", () => { pointer = null; });
 
@@ -709,7 +760,7 @@ function updateGuns() {
     ball.recoil *= 0.85;
     ball.fireWait--;
 
-    if (isGrabbing(ball) || ball.thrownBounces > 0) continue;
+    if (isGrabbing(ball) || ball.thrownBounces > 0 || !canAct(ball)) continue;
 
     if (ball.burst > 0) {
       if (--ball.burstWait > 0) continue;
@@ -754,7 +805,18 @@ function updateBullets() {
       const box = hitbox(ball);
       return Math.hypot((bullet.x - ball.x) / box.w, (bullet.y - ball.y) / box.h) <= 1;
     });
-    if (target) {
+    if (target && target.parryTicks) {
+      parry(target, bullet.owner);
+      bullet.owner = target;
+      bullet.vx *= -1;
+      bullet.vy *= -1;
+      continue;
+    }
+    if (target && target.blocking) {
+      bullet.done = true;
+      blockHit(target, bullet.owner, bullet.damage);
+      if (!running) return;
+    } else if (target) {
       const damage = Math.round(bullet.damage * random(0.8, 1.3));
       target.health = Math.max(0, target.health - damage);
       target.vx += bullet.vx * 0.3;
@@ -858,7 +920,8 @@ function updateGrab() {
 
   if (++grab.timer % 22 !== 0) return;
 
-  const damage = Math.round(holder.damage * random(0.4, 0.9));
+  if (victim.parryTicks) return parry(victim, holder);
+  const damage = Math.round(holder.damage * random(0.4, 0.9) * (victim.blocking ? BLOCK_DAMAGE : 1));
   victim.health = Math.max(0, victim.health - damage);
   victim.flash = 8;
   shake = 9;
@@ -899,6 +962,7 @@ function checkWinner() {
   freeze = 0;
   grab = null;
   bullets = [];
+  footballs = [];
   for (const ball of balls) ball.thrownBounces = ball.spin = 0;
   shake = 24;
   sounds.win();
@@ -924,6 +988,7 @@ function drawHealthBar(ball) {
   ctx.lineWidth = 1;
   ctx.strokeStyle = "black";
   ctx.strokeRect(left + 0.5, top + 0.5, width - 1, 11);
+  drawDashes(ball, left + width + 6, top);
 }
 
 function draw() {
@@ -947,9 +1012,11 @@ function draw() {
 
   for (const ball of balls) drawFighter(ball);
   drawLoose();
+  for (const ball of balls) drawShield(ball);
   for (const ball of balls) drawGun(ball);
   for (const ball of balls) drawBat(ball);
   drawBullets();
+  drawFootballs();
   drawEffects("burst");
   for (const ball of balls) if (ball.health > 0) drawHealthBar(ball);
   drawEffects("number");

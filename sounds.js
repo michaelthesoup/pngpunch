@@ -41,6 +41,8 @@ function playHit(winner, loser) {
 const sounds = {
   start: () => playFile("sound/start.mp3"),
   hit: playHit,
+  parry: (a, b) => (load("sound/parry.mp3").error ? playHit(a, b) : playFile("sound/parry.mp3")),
+  block: (a, b) => (load("sound/block.mp3").error ? playHit(b, a) : playFile("sound/block.mp3")),
   shot: (path) => playFile(path),
   win: () => {
     playFile("sound/start.mp3");
@@ -48,8 +50,9 @@ const sounds = {
   },
 };
 
-["sound/start.mp3", "sound/hit.mp3", "sound/win.mp3"].forEach(load);
+["sound/start.mp3", "sound/hit.mp3", "sound/parry.mp3", "sound/block.mp3", "sound/win.mp3"].forEach(load);
 FIGHTERS.forEach((fighter) => {
   (fighter.hitSounds || []).forEach(load);
   if (fighter.shotSound) load(fighter.shotSound);
+  if (fighter.kickSound) load(fighter.kickSound);
 });

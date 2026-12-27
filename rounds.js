@@ -4,6 +4,7 @@ const SHOP = [
   { name: "Boxer", price: 100 },
   { name: "Wrestler", price: 250 },
   { name: "Gunman", price: 500 },
+  { name: "Footballer", price: 650 },
 ];
 
 const ENEMIES = {
@@ -13,6 +14,7 @@ const ENEMIES = {
   Wrestler: { fighter: "Wrestler", health: 0.8,  damage: 0.75, coins: 40, cost: 3.5, from: 6 },
   Boxer:    { fighter: "Boxer",    health: 0.85, damage: 0.75, coins: 50, cost: 3.5, from: 7 },
   Gunman:   { fighter: "Gunman",   health: 0.8,  damage: 0.65, coins: 60, cost: 4,   from: 8 },
+  Footballer: { fighter: "Footballer", health: 0.8, damage: 0.65, coins: 60, cost: 4, from: 8 },
 };
 const MAX_ENEMIES = 4;
 
@@ -129,7 +131,7 @@ function levelledFighter(name) {
     dexterity: base.dexterity + skills.dexterity * SKILLS.dexterity.perPoint,
     attackBoost: boost,
   };
-  for (const key of ["batDamage", "bulletDamage", "burstDamage"]) {
+  for (const key of ["batDamage", "bulletDamage", "burstDamage", "ballDamage"]) {
     if (base[key]) fighter[key] = base[key] * boost;
   }
   return fighter;
@@ -166,7 +168,7 @@ function setupRound() {
       damage: base.damage * scale.damage * power,
       coins: scale.coins,
     };
-    for (const key of ["batDamage", "bulletDamage", "burstDamage"]) {
+    for (const key of ["batDamage", "bulletDamage", "burstDamage", "ballDamage"]) {
       if (base[key]) enemy[key] = base[key] * scale.damage * power;
     }
     entries.push({
@@ -272,13 +274,15 @@ function updateStats() {
     ["Name", displayName(ball)],
     ["Character", mode === "rounds" ? `${ball.name}, level ${skillsFor(ball.name).level}` : ball.name],
     ["Health", `${ball.health} / ${ball.maxHealth}`],
-    ["Punch damage", tidy(ball.damage)],
+    ["Punch damage", ball.noPunch ? "None" : tidy(ball.damage)],
     ["Dexterity", tidy(ball.dexterity)],
     ["Speed", ball.speed],
     ["Knockback", ball.knockback],
   ];
   if (ball.bat) rows.push(["Bat damage", tidy(ball.batDamage)]);
   if (ball.gun) rows.push(["Bullet damage", tidy(ball.bulletDamage)]);
+  if (ball === controlled) rows.push(["Dashes", `${ball.charges} / ${DASH_CHARGES}`], ["Combo", ball.combo]);
+  if (ball.football) rows.push(["Football damage", tidy(ball.ballDamage)]);
   rows.push(["Control", ball === controlled ? "You (Space to let go)" : "Computer (press Space)"]);
 
   const text = JSON.stringify(rows);

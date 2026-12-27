@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>pngpit.live</title>
+  <title>pngpong.live</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <h2>pngpit.live</h2>
+  <h2>pngpong.live</h2>
   <p>
     <button id="mode-rounds">Rounds</button>
     <button id="mode-sandbox">Sandbox</button>
@@ -45,8 +45,9 @@
       <canvas id="arena" width="700" height="700"></canvas>
       <p id="message"></p>
       <table id="stats"></table>
-      <p>Press Space to take control. You'll face whatever's near your cursor.<br>
-      Click to fire a gun or swing a bat. As Guy, press E to pick up or throw a weapon.</p>
+      <p>Press Space to take control. WASD dashes. Tap F just before a hit to parry, or hold it to block.<br>
+       You'll face whatever's near your cursor.<br>
+      Click to fire a gun, swing a bat or kick a football. As Guy, press E to pick up or throw a weapon.</p>
     </main>
 
     <aside id="shop">
@@ -64,6 +65,8 @@
   <script src="fighters.js"></script>
   <script src="sounds.js"></script>
   <script src="game.js"></script>
+  <script src="moves.js"></script>
+  <script src="football.js"></script>
   <script src="rounds.js"></script>
 </body>
 </html>
