@@ -11,6 +11,7 @@
   <p>
     <button id="mode-rounds">Rounds</button>
     <button id="mode-sandbox">Sandbox</button>
+    <button id="mode-online">Online</button>
   </p>
   <hr>
 
@@ -24,7 +25,9 @@
         <div id="skill-points"></div>
         <ul id="skill-list"></ul>
       </div>
-      <canvas id="vitals"></canvas>
+      <div id="health-text"></div>
+      <div id="health-bar"><div id="health-fill"></div></div>
+      <ul id="condition"></ul>
       <table id="stats"></table>
     </aside>
 
@@ -54,6 +57,14 @@
         <label><input type="checkbox" id="sound" checked> Sound</label>
         <label><input type="checkbox" id="follow" checked> Follow camera</label>
       </p>
+      <div id="online-controls" hidden>
+        <p>
+          <button id="find-match">Find opponent</button>
+          <button id="leave-match" hidden>Cancel</button>
+        </p>
+        <b>Win streak leaderboard</b>
+        <table id="leaderboard"></table>
+      </div>
       <p>WASD dashes. Tap Space just before a hit to parry, or hold it to block.<br>
        You'll face whatever's near your cursor.<br>
       Click to fire a gun, swing a bat or sword, or kick a football. As Guy, press E to pick up or throw a weapon.<br>
@@ -80,8 +91,12 @@
   <script src="moves.js"></script>
   <script src="football.js"></script>
   <script src="waves.js"></script>
-  <script src="vitals.js"></script>
-  <script src="rounds.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore-compat.js"></script>
+  <script src="firebase-config.js"></script>
+  <script src="online.js"></script>
   <script src="cheats.js"></script>
+  <script src="rounds.js"></script>
 </body>
 </html>

@@ -171,7 +171,6 @@ function levelledFighter(name) {
 let mode = "rounds";
 let round = progress.round;
 
-const $ = (id) => document.getElementById(id);
 const fighterNamed = (name) => FIGHTERS.find((fighter) => fighter.name === name);
 const slider = $("arena-size");
 
@@ -262,6 +261,7 @@ function onFightEnd(winningTeam) {
 let editingName = false;
 
 function displayName(ball) {
+  if (ball.playerName) return ball.playerName;
   return ball.isYou && progress.playerName ? progress.playerName : ball.name;
 }
 
@@ -283,14 +283,35 @@ $("change-name").addEventListener("click", () => {
 
 let shownStats = "";
 
+let shownCondition = "";
+
+function updateCondition(ball) {
+  const share = ball.health / ball.maxHealth;
+  $("health-text").textContent = `Health ${ball.health} / ${ball.maxHealth}`;
+  $("health-fill").style.width = `${share * 100}%`;
+
+  const items = [ball.health <= 0 ? "Dead" : share < DRIP_BELOW ? "Critical" : share < 0.7 ? "Hurt" : "Healthy"];
+  if (ball.bleeding) items.push(`Bleeding ${ball.bleeding}x`);
+  if (ball.bludgeoned) items.push(`Bludgeoned ${ball.bludgeoned}x`);
+
+  const text = items.join();
+  if (text === shownCondition) return;
+  shownCondition = text;
+  $("condition").replaceChildren(...items.map((item) => {
+    const line = document.createElement("li");
+    line.textContent = item;
+    return line;
+  }));
+}
+
 function updateStats() {
   const ball = controlled || balls.find((b) => b.isYou) || balls[0];
   if (!ball) return;
   const tidy = (number) => Math.round(number * 10) / 10;
 
-  drawVitals(ball);
-
   const rows = [
+    ...(ball.maxArmor ? [["Shield", `${ball.armor} / ${ball.maxArmor}`]] : []),
+    ["Dashes", `${ball.charges} / ${ball.dashes}`],
     ["Punch", ball.noPunch ? "None" : tidy(ball.damage)],
     ["Dexterity", tidy(ball.dexterity)],
     ["Speed", ball.speed],
@@ -299,7 +320,9 @@ function updateStats() {
   if (ball.bat) rows.push([ball.sword ? "Sword" : "Bat", tidy(ball.batDamage)]);
   if (ball.gun) rows.push(["Bullet", tidy(ball.bulletDamage)]);
   if (ball.football) rows.push(["Football", tidy(ball.ballDamage)]);
-  if (ball === controlled) rows.push(["Combo", ball.combo]);
+  rows.push(["Combo", ball.combo]);
+
+  updateCondition(ball);
 
   const portrait = $("portrait");
   if (portrait.getAttribute("src") !== ball.image) {
@@ -311,19 +334,15 @@ function updateStats() {
   if (text === shownStats) return;
   shownStats = text;
 
-  const lines = [];
-  for (let i = 0; i < rows.length; i += 2) {
+  $("stats").replaceChildren(...rows.map(([label, value]) => {
     const line = document.createElement("tr");
-    for (const [label, value] of [rows[i], rows[i + 1] || ["", ""]]) {
-      const heading = document.createElement("th");
-      const cell = document.createElement("td");
-      heading.textContent = label;
-      cell.textContent = value;
-      line.append(heading, cell);
-    }
-    lines.push(line);
-  }
-  $("stats").replaceChildren(...lines);
+    const heading = document.createElement("th");
+    const cell = document.createElement("td");
+    heading.textContent = label;
+    cell.textContent = value;
+    line.append(heading, cell);
+    return line;
+  }));
 }
 
 function buildShop() {
@@ -349,7 +368,7 @@ function buildShop() {
     if (owned) {
       const chosen = progress.selected === item.name;
       button.textContent = chosen ? "Selected" : "Select";
-      button.disabled = chosen || running;
+      button.disabled = chosen || running || onlineBusy();
     } else {
       button.textContent = `Buy: ${item.price} coins`;
       button.disabled = item !== next || progress.coins < item.price;
@@ -359,9 +378,10 @@ function buildShop() {
         progress.coins -= item.price;
         progress.owned.push(item.name);
       }
-      if (!running) progress.selected = item.name;
+      const free = !running && !onlineBusy();
+      if (free) progress.selected = item.name;
       save();
-      if (!running) setMode(mode);
+      if (free) setMode(mode);
       refresh();
     });
 
@@ -375,29 +395,40 @@ function buildShop() {
 
 function refresh() {
   const rounds = mode === "rounds";
-  $("sandbox-controls").hidden = rounds;
+  const online = mode === "online";
+  $("sandbox-controls").hidden = mode !== "sandbox";
   $("round-info").hidden = !rounds;
+  $("online-controls").hidden = !online;
+  $("skills").hidden = online;
   $("mode-rounds").disabled = rounds;
-  $("mode-sandbox").disabled = !rounds;
+  $("mode-sandbox").disabled = mode === "sandbox";
+  $("mode-online").disabled = online;
   $("status").textContent = `Round ${round} | Coins: ${progress.coins} | Best: ${progress.best}`;
+  $("start").hidden = online;
   $("start").textContent = rounds ? `Start round ${round}` : "Start";
   $("start").disabled = rounds && (running || !progress.playerName);
   const naming = !progress.playerName || editingName;
   $("name-form").hidden = !naming;
   $("change-name").hidden = naming;
   $("change-name").disabled = running;
-  $("stop").hidden = !running || (rounds && !breakTimer);
+  $("stop").hidden = online || !running || (rounds && !breakTimer);
   $("stop").textContent = rounds ? "End round" : "End fight";
+  cheatsAllowed(!online);
   buildShop();
   buildSkills();
+  refreshOnline();
 }
 
 function setMode(newMode) {
+  if (mode === "online" && newMode !== "online") leaveOnline();
   mode = newMode;
   running = false;
   if (mode === "rounds") {
     setupRound();
     message.textContent = "Press Start round.";
+  } else if (mode === "online") {
+    setupLobby();
+    message.textContent = "Press Find opponent.";
   } else {
     resizeArena(Number(slider.value));
     fillPickers();
@@ -405,6 +436,7 @@ function setMode(newMode) {
     message.textContent = "Pick your opponents and press Start.";
   }
   refresh();
+  if (mode === "online") showLeaderboard();
 }
 
 function startFight() {
@@ -431,6 +463,7 @@ $("stop").addEventListener("click", () => {
 
 $("mode-rounds").addEventListener("click", () => setMode("rounds"));
 $("mode-sandbox").addEventListener("click", () => setMode("sandbox"));
+$("mode-online").addEventListener("click", () => setMode("online"));
 
 $("reset-save").addEventListener("click", () => {
   if (!confirm("Erase your coins and unlocked characters?")) return;

@@ -53,9 +53,9 @@ function updateStatus() {
 
 function statusText(ball) {
   const parts = [];
-  if (ball.bleeding) parts.push(`Bleeding x${ball.bleeding}`);
-  if (ball.bludgeoned) parts.push(`Bludgeoned x${ball.bludgeoned}`);
-  return parts.join(", ");
+  if (ball.bleeding) parts.push(`Bleeding ${ball.bleeding}x`);
+  if (ball.bludgeoned) parts.push(`Bludgeoned ${ball.bludgeoned}x`);
+  return parts.join(" / ");
 }
 
 function drawStatus(ball, left, top, width) {

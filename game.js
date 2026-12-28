@@ -39,7 +39,8 @@ function updateCamera(instantly) {
   camera.zoom += (zoom - camera.zoom) * ease;
 }
 
-const message = document.getElementById("message");
+const $ = (id) => document.getElementById(id);
+const message = $("message");
 const HIT_COOLDOWN = 12;
 const HIT_POSE_TICKS = 22;
 const HEADROOM = 40;
@@ -218,10 +219,11 @@ function update() {
   updateThrownWeapons();
   updateFootballs();
   clicked = false;
+  for (const ball of balls) if (ball.remote) ball.remote.clicked = false;
 
   for (const ball of balls) {
     let look = nearestFoe(ball);
-    if (playerAim(ball) !== null) look = ball.gun ? cursorPosition() : cursorFoe(ball);
+    if (playerAim(ball) !== null) look = ball.gun ? cursorFor(ball) : cursorFoe(ball);
     if (ball.health > 0 && look && Math.abs(look.x - ball.x) > 10) ball.facing = Math.sign(look.x - ball.x);
   }
 }
@@ -552,7 +554,7 @@ function updateBats() {
     }
 
     ball.swingWait--;
-    const wantsToSwing = manual ? clicked : inBatRange(ball, other);
+    const wantsToSwing = manual ? attacking(ball) : inBatRange(ball, other);
     if (ball.swingWait <= 0 && wantsToSwing) {
       ball.cleave = Boolean(ball.sword) && Math.random() < ball.cleaveChance;
       ball.cleaved = [];
@@ -633,14 +635,21 @@ function cursorPosition() {
   };
 }
 
+function cursorFor(ball) {
+  if (ball.remote) return ball.remote.cursor;
+  return pointer && ball === controlled ? cursorPosition() : null;
+}
+
+const attacking = (ball) => (ball.remote ? ball.remote.clicked : clicked);
+
 function playerAim(ball) {
-  if (!pointer || ball !== controlled || ball.health <= 0) return null;
-  const cursor = cursorPosition();
+  const cursor = ball.health > 0 && cursorFor(ball);
+  if (!cursor) return null;
   return Math.atan2(cursor.y - ball.y, cursor.x - ball.x);
 }
 
 function cursorFoe(ball) {
-  const cursor = cursorPosition();
+  const cursor = cursorFor(ball);
   const distance = (other) => Math.hypot(other.x - cursor.x, other.y - cursor.y);
   return balls
     .filter((other) => other.team !== ball.team && other.health > 0)
@@ -658,7 +667,8 @@ function trackPointer(event) {
 canvas.addEventListener("pointermove", trackPointer);
 canvas.addEventListener("pointerdown", (event) => {
   trackPointer(event);
-  if (running && controlled && canAct(controlled)) clicked = true;
+  if (isGuest()) sendToHost({ click: true, cursor: localCursor() });
+  else if (running && controlled && canAct(controlled)) clicked = true;
 });
 canvas.addEventListener("pointerleave", () => { pointer = null; });
 
@@ -667,7 +677,10 @@ const isTyping = (element) => element.tagName === "INPUT" && ["text", "number"].
 document.addEventListener("keydown", (event) => {
   if (isTyping(event.target)) return;
   if (event.code === "Space") event.preventDefault();
-  if (event.key.toLowerCase() === "e" && !event.repeat) pressE();
+  if (event.key.toLowerCase() === "e" && !event.repeat) {
+    if (isGuest()) sendToHost({ use: true });
+    else pressE();
+  }
 });
 document.addEventListener("keyup", (event) => {
   if (event.code === "Space" && !isTyping(event.target)) event.preventDefault();
@@ -688,7 +701,7 @@ function nearestDrop(ball) {
 
 function updatePickups() {
   for (const ball of balls) {
-    if (!ball.canPickUp || ball === controlled || ball.health <= 0 || ball.gun || ball.bat || !canAct(ball)) continue;
+    if (!ball.canPickUp || ball === controlled || ball.remote || ball.health <= 0 || ball.gun || ball.bat || !canAct(ball)) continue;
     const drop = nearestDrop(ball);
     if (!drop || Math.hypot(drop.x - ball.x, drop.y - ball.y) > GRAB_RANGE) continue;
     drops.splice(drops.indexOf(drop), 1);
@@ -696,8 +709,7 @@ function updatePickups() {
   }
 }
 
-function pressE() {
-  const player = controlled || balls[0];
+function pressE(player = controlled || balls[0]) {
   if (!running || !player || !player.canPickUp || player.health <= 0 || isGrabbing(player)) return;
 
   if (player.holding) return throwWeapon(player);
@@ -862,7 +874,7 @@ function updateGuns() {
       ball.burstWait = 10;
       if (ball.burst === 0) ball.hitTimer = 12;
     } else if (manual !== null) {
-      if (clicked && ball.fireWait <= 0) {
+      if (attacking(ball) && ball.fireWait <= 0) {
         ball.fireWait = 45;
         shoot(ball, 0.03, ball.bulletDamage);
       }
@@ -1062,6 +1074,7 @@ function checkWinner() {
   footballs = [];
   for (const ball of balls) ball.thrownBounces = ball.spin = 0;
   shake = 24;
+  if (mode === "online") return onlineResult(standing[0]);
   if (standing[0] === 0) sounds.win();
   else sounds.lose();
   onFightEnd(standing[0]);
@@ -1223,15 +1236,20 @@ function updateEffects() {
 let lastTime = 0;
 let waiting = 0;
 
+function tick() {
+  updateEffects();
+  updateBlood();
+  updateCamera();
+  if (running && !isGuest()) update();
+  netTick();
+}
+
 function loop(time) {
   waiting += Math.min(time - lastTime, 100);
   lastTime = time;
 
   while (waiting >= TICK_MS) {
-    updateEffects();
-    updateBlood();
-    updateCamera();
-    if (running) update();
+    tick();
     waiting -= TICK_MS;
   }
 

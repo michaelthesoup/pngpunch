@@ -22,7 +22,7 @@ const isGuarding = (ball) => ball.parryTicks > 0 || ball.blocking;
 
 function startDash(ball) {
   if (ball.charges < 1 || ball.stun || ball.blocking || ball.thrownBounces || isGrabbing(ball)) return;
-  const [x, y] = heldDirection();
+  const [x, y] = heldDirection(ball);
   if (!x && !y) return;
 
   endVolley(ball);
@@ -34,9 +34,11 @@ function startDash(ball) {
   aimDash(ball, x, y);
 }
 
-function heldDirection() {
+const heldBy = (ball) => (ball.remote ? ball.remote.held : heldKeys);
+
+function heldDirection(ball) {
   let x = 0, y = 0;
-  for (const code of heldKeys) {
+  for (const code of heldBy(ball)) {
     x += DASH_KEYS[code]?.[0] ?? 0;
     y += DASH_KEYS[code]?.[1] ?? 0;
   }
@@ -51,7 +53,7 @@ function aimDash(ball, x, y) {
 
 function updateMoves() {
   for (const ball of balls) {
-    ball.blocking = ball === controlled && heldKeys.has("Space") &&
+    ball.blocking = Boolean(ball === controlled || ball.remote) && heldBy(ball).has("Space") &&
       !ball.stun && !ball.dashing && !ball.thrownBounces && ball.health > 0;
     for (const timer of ["dashing", "dashWindow", "parryTicks", "parryWait", "stun", "comboTimer"]) {
       if (ball[timer] > 0) ball[timer]--;
@@ -152,22 +154,27 @@ function drawDashes(ball, left, top) {
   }
 }
 
+function pressKey(ball, code) {
+  if (!running || !ball || ball.health <= 0) return;
+
+  if (code === "Space") {
+    if (!ball.parryWait && !ball.stun) {
+      ball.parryTicks = PARRY_TICKS;
+      ball.parryWait = PARRY_WAIT;
+    }
+  } else {
+    const [x, y] = heldDirection(ball);
+    if (x && y && ball.dashing > DASH_TICKS - STEER_TICKS) aimDash(ball, x, y);
+    else startDash(ball);
+  }
+}
+
 document.addEventListener("keydown", (event) => {
   if (isTyping(event.target) || event.repeat) return;
   if (!DASH_KEYS[event.code] && event.code !== "Space") return;
   heldKeys.add(event.code);
-  if (!running || !controlled || controlled.health <= 0) return;
-
-  if (event.code === "Space") {
-    if (!controlled.parryWait && !controlled.stun) {
-      controlled.parryTicks = PARRY_TICKS;
-      controlled.parryWait = PARRY_WAIT;
-    }
-  } else {
-    const [x, y] = heldDirection();
-    if (x && y && controlled.dashing > DASH_TICKS - STEER_TICKS) aimDash(controlled, x, y);
-    else startDash(controlled);
-  }
+  if (isGuest()) sendToHost({ press: event.code, held: [...heldKeys] });
+  else pressKey(controlled, event.code);
 });
 document.addEventListener("keyup", (event) => heldKeys.delete(event.code));
 window.addEventListener?.("blur", () => heldKeys.clear());

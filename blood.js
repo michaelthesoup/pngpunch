@@ -7,6 +7,9 @@ let bloodDrops = [];
 const BLOOD_GRAVITY = 0.45;
 const MAX_DROPS = 1500;
 const DRIP_BELOW = 0.35;
+const FADE_EVERY = 180;
+const FADE_AMOUNT = 0.08;
+let fadeTimer = 0;
 
 function clearBlood() {
   floorBlood.width = floorBlood.height = ARENA;
@@ -16,6 +19,7 @@ function clearBlood() {
 
 function spill(ball, amount) {
   wounds.push({ ball, amount });
+  emit("wounds", [balls.indexOf(ball), amount]);
 }
 
 function bloodColor() {
@@ -34,6 +38,13 @@ function blob(x, y, radius, stretch, angle, color = bloodColor()) {
   floorCtx.translate(x, y);
   floorCtx.rotate(angle);
   floorCtx.fillStyle = color;
+  if (radius < 4) {
+    floorCtx.beginPath();
+    floorCtx.ellipse(0, 0, radius * stretch, radius, 0, 0, Math.PI * 2);
+    floorCtx.fill();
+    floorCtx.restore();
+    return;
+  }
   floorCtx.beginPath();
   for (let i = 0; i < count; i++) {
     const [px, py] = points[i];
@@ -107,7 +118,18 @@ function land(drop) {
   blob(drop.x, drop.y, drop.size, 1 + Math.min(2.5, speed * 0.25), Math.atan2(drop.vy, drop.vx), drop.color);
 }
 
+function fadeBlood() {
+  if (++fadeTimer < FADE_EVERY) return;
+  fadeTimer = 0;
+  floorCtx.save();
+  floorCtx.globalCompositeOperation = "destination-out";
+  floorCtx.fillStyle = `rgba(0, 0, 0, ${FADE_AMOUNT})`;
+  floorCtx.fillRect(0, 0, floorBlood.width, floorBlood.height);
+  floorCtx.restore();
+}
+
 function updateBlood() {
+  fadeBlood();
   for (const { ball, amount } of wounds) burstBlood(ball, amount);
   wounds = [];
   if (running && !freeze) balls.forEach(drip);

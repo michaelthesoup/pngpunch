@@ -1,8 +1,14 @@
 const cheatForm = $("cheat-form");
 const cheatNote = $("cheat-note");
 
-cheatForm.hidden = !(location.protocol === "file:" || ["localhost", "127.0.0.1"].includes(location.hostname) ||
-  new URLSearchParams(location.search).has("cheats"));
+const cheatsEnabled = location.protocol === "file:" || ["localhost", "127.0.0.1"].includes(location.hostname) ||
+  new URLSearchParams(location.search).has("cheats");
+
+function cheatsAllowed(allowed) {
+  cheatForm.hidden = !(allowed && cheatsEnabled);
+}
+
+cheatsAllowed(true);
 
 const CHEATS = {
   coins(amount) {

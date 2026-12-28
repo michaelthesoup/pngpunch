@@ -31,7 +31,7 @@ function updateKickers() {
     if (!foe || !canAct(ball) || isGrabbing(ball) || ball.thrownBounces || ball.launched) continue;
     ball.kickWait--;
     const manual = playerAim(ball);
-    const wantsToKick = manual === null || clicked;
+    const wantsToKick = manual === null || attacking(ball);
     const active = footballs.filter((item) => item.owner === ball).length;
     if (ball.kickWait > 0 || !wantsToKick || active >= FOOTBALL_MAX) continue;
 
