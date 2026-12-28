@@ -45,8 +45,8 @@ function heldDirection() {
 
 function aimDash(ball, x, y) {
   const length = Math.hypot(x, y);
-  ball.vx = (x / length) * ball.speed * DASH_PER_SPEED;
-  ball.vy = (y / length) * ball.speed * DASH_PER_SPEED;
+  ball.vx = (x / length) * ball.speed * slowFactor(ball) * DASH_PER_SPEED;
+  ball.vy = (y / length) * ball.speed * slowFactor(ball) * DASH_PER_SPEED;
 }
 
 function updateMoves() {
@@ -108,13 +108,12 @@ function parry(ball, attacker) {
   onHit(ball);
 }
 
-function blockHit(ball, attacker, damage) {
+function blockHit(ball, attacker, damage, kind) {
   const reduced = Math.max(1, Math.round(damage * BLOCK_DAMAGE));
-  ball.health = Math.max(0, ball.health - reduced);
   endVolley(ball);
   ball.cooldown = attacker.cooldown = 20;
   shake = Math.max(shake, 4);
-  addNumber(reduced, ball, false);
+  hurt(ball, reduced, kind, true);
   sounds.block(ball, attacker);
   checkWinner();
 }

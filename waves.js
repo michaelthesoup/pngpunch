@@ -52,6 +52,8 @@ function updateWaves() {
     const player = balls[0];
     player.health = Math.min(player.maxHealth, player.health + Math.ceil(player.maxHealth / 150));
     player.lastHealth = player.health;
+    player.armor = player.maxArmor;
+    clearStatus(player);
     message.textContent = `Round ${round - 1} cleared! Next wave in ${Math.ceil(breakTimer / 60)}...`;
     if (--breakTimer === 0) sendWave();
     return;

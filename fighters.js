@@ -105,6 +105,7 @@ const FIGHTERS = [
     swordDamage: 14,
     cleaveChance: 0.25,
     cleaveBoost: 2.5,
+    armor: 60,
     health: 115, damage: 8, dexterity: 4, knockback: 11, speed: 3, size: 90,
   },
   {

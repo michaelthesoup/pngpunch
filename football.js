@@ -86,12 +86,11 @@ function hitWithFootball(item, target) {
   if (target.blocking) return blockHit(target, item.owner, item.damage);
 
   const damage = Math.round(item.damage * random(0.8, 1.2));
-  target.health = Math.max(0, target.health - damage);
   target.vx += (dx / distance) * item.owner.knockback;
   target.vy += (dy / distance) * item.owner.knockback;
   target.flash = 10;
   shake = Math.max(shake, 9);
-  addNumber(damage, target, true);
+  hurt(target, damage, "blunt");
   effects.push({ type: "burst", x: item.x, y: item.y, age: 0, life: 10 });
   landHit(item.owner, target);
   checkWinner();

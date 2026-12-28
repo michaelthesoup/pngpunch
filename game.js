@@ -107,6 +107,13 @@ function createBall(fighter, x, y, team) {
     pace: fighter.speed,
     paceTimer: 0,
     maxHealth: fighter.health,
+    level: fighter.level ?? 1,
+    armor: fighter.armor ?? 0,
+    maxArmor: fighter.armor ?? 0,
+    bleeding: 0,
+    bleedTime: 0,
+    bludgeoned: 0,
+    bludgeonTime: 0,
     x,
     y,
     team,
@@ -182,6 +189,8 @@ function update() {
 
   if (mode === "rounds") updateWaves();
   updateMoves();
+  updateStatus();
+  if (!running) return;
   if (grab) updateGrab();
 
   for (const ball of balls) {
@@ -203,6 +212,7 @@ function update() {
   }
 
   if (!running) return;
+  updatePickups();
   updateGuns();
   updateBats();
   updateBullets();
@@ -246,7 +256,7 @@ function move(ball, other) {
   ball.vx += (dx / distance) * pull;
   ball.vy += (dy / distance) * pull;
 
-  const loot = ball.team === 0 && ball.canPickUp && !ball.gun && !ball.bat && nearestDrop(ball);
+  const loot = ball.canPickUp && !ball.gun && !ball.bat && nearestDrop(ball);
   if (loot) {
     const far = Math.hypot(loot.x - ball.x, loot.y - ball.y) || 1;
     ball.vx += ((loot.x - ball.x) / far) * 0.3;
@@ -254,7 +264,7 @@ function move(ball, other) {
   }
 
   const speed = Math.hypot(ball.vx, ball.vy) || 1;
-  const eased = speed + (ball.pace - speed) * 0.04;
+  const eased = speed + (ball.pace * slowFactor(ball) - speed) * 0.04;
   ball.vx *= eased / speed;
   ball.vy *= eased / speed;
 
@@ -559,14 +569,13 @@ function updateBats() {
 function batHit(ball, target) {
   if (target.parryTicks) return parry(target, ball);
   const damage = Math.round(ball.batDamage * (ball.cleave ? ball.cleaveBoost : 1) * random(0.7, 1.3));
-  if (target.blocking) return blockHit(target, ball, damage);
-  target.health = Math.max(0, target.health - damage);
+  if (target.blocking) return blockHit(target, ball, damage, ball.sword ? "sharp" : "blunt");
   target.vx += Math.cos(ball.aim) * ball.knockback;
   target.vy += Math.sin(ball.aim) * ball.knockback;
   target.flash = 12;
   freeze = ball.cleave ? 9 : 6;
   shake = Math.max(shake, ball.cleave ? 18 : 12);
-  addNumber(damage, target, true);
+  hurt(target, damage, ball.sword ? "sharp" : "blunt");
   effects.push({ type: "burst", x: target.x, y: target.y, age: 0, life: 12 });
   if (ball.sword) {
     sounds.strike(ball, target);
@@ -674,6 +683,7 @@ document.addEventListener("keyup", (event) => {
 });
 
 const PICKUP_RANGE = 170;
+const GRAB_RANGE = 90;
 
 function dropWeapon(ball) {
   const type = ball.gun ? "gun" : ball.sword ? "sword" : ball.bat ? "bat" : null;
@@ -683,6 +693,16 @@ function dropWeapon(ball) {
 function nearestDrop(ball) {
   const distance = (drop) => Math.hypot(drop.x - ball.x, drop.y - ball.y);
   return [...drops].sort((a, b) => distance(a) - distance(b))[0];
+}
+
+function updatePickups() {
+  for (const ball of balls) {
+    if (!ball.canPickUp || ball === controlled || ball.health <= 0 || ball.gun || ball.bat || !canAct(ball)) continue;
+    const drop = nearestDrop(ball);
+    if (!drop || Math.hypot(drop.x - ball.x, drop.y - ball.y) > GRAB_RANGE) continue;
+    drops.splice(drops.indexOf(drop), 1);
+    equip(ball, drop.type);
+  }
 }
 
 function pressE() {
@@ -752,13 +772,12 @@ function updateThrownWeapons() {
     });
     if (target) {
       const damage = Math.round(item.damage * random(0.8, 1.2));
-      target.health = Math.max(0, target.health - damage);
       target.vx += item.vx * 0.6;
       target.vy += item.vy * 0.6;
       target.flash = 12;
       shake = Math.max(shake, 12);
       item.done = true;
-      addNumber(damage, target, true);
+      hurt(target, damage, item.type === "sword" ? "sharp" : "blunt");
       effects.push({ type: "burst", x: item.x, y: item.y, age: 0, life: 12 });
       landHit(item.owner, target);
       checkWinner();
@@ -897,17 +916,16 @@ function updateBullets() {
     }
     if (target && target.blocking) {
       bullet.done = true;
-      blockHit(target, bullet.owner, bullet.damage);
+      blockHit(target, bullet.owner, bullet.damage, "sharp");
       if (!running) return;
     } else if (target) {
       const damage = Math.round(bullet.damage * random(0.8, 1.3));
-      target.health = Math.max(0, target.health - damage);
       target.vx += bullet.vx * 0.3;
       target.vy += bullet.vy * 0.3;
       target.flash = 10;
       shake = Math.max(shake, 9);
       bullet.done = true;
-      addNumber(damage, target, true);
+      hurt(target, damage, "sharp");
       effects.push({ type: "burst", x: bullet.x, y: bullet.y, age: 0, life: 10 });
       landHit(bullet.owner, target);
       checkWinner();
@@ -1069,7 +1087,7 @@ function drawHealthBar(ball) {
   ctx.font = `${ball.isYou ? "bold 18px" : "16px"} 'Times New Roman', serif`;
   ctx.textAlign = "center";
   const marker = ball === controlled ? "\u25BC " : "";
-  ctx.fillText(`${marker}${displayName(ball)}  ${ball.health}`, left + width / 2, top - 6);
+  ctx.fillText(`${marker}${displayName(ball)}  Lv ${ball.level}  ${ball.health}`, left + width / 2, top - 6);
 
   ctx.fillStyle = "#1ca51c";
   for (let i = 0; i < blocks; i++) ctx.fillRect(left + 3 + i * 10, top + 3, 8, 6);
@@ -1078,6 +1096,7 @@ function drawHealthBar(ball) {
   ctx.strokeStyle = "black";
   ctx.strokeRect(left + 0.5, top + 0.5, width - 1, 11);
   drawDashes(ball, left + width + 6, top);
+  drawStatus(ball, left, top, width);
 }
 
 function draw() {

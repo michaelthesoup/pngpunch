@@ -95,7 +95,8 @@ function burstBlood(ball, amount) {
 function drip(ball) {
   if (ball.health <= 0) return;
   const left = ball.health / ball.maxHealth;
-  if (left >= DRIP_BELOW || Math.random() > 0.04 + (DRIP_BELOW - left) * 0.4) return;
+  const chance = Math.max(ball.bleeding * 0.12, left < DRIP_BELOW ? 0.04 + (DRIP_BELOW - left) * 0.4 : 0);
+  if (Math.random() > chance) return;
   const box = hitbox(ball);
   throwDrop(ball.x + random(-box.w, box.w) * 0.5, ball.y + box.h * 0.4 + random(-6, 6), box.h * random(0.3, 0.9),
     random(0, Math.PI * 2), random(0, 0.3), 0, random(1.8, 4));
