@@ -3,9 +3,12 @@ const BREAK_TICKS = 600;
 const ENTRY_SPEED = 7;
 const ENTRY_MARGIN = 100;
 const MAX_DROPS_LEFT = 8;
+const BREAK_HEAL = 0.25;
 
 let incoming = [];
 let breakTimer = 0;
+let healTotal = 0;
+let healed = 0;
 
 const wavePending = () => breakTimer > 0 || incoming.length > 0;
 
@@ -43,6 +46,10 @@ function finishWave() {
   footballs = [];
   grab = null;
   balls.forEach(endVolley);
+  const player = balls[0];
+  healTotal = Math.round(player.maxHealth * BREAK_HEAL);
+  healed = 0;
+  progress.health = Math.min(1, (player.health + healTotal) / player.maxHealth);
   sounds.win();
   save();
   refresh();
@@ -51,7 +58,9 @@ function finishWave() {
 function updateWaves() {
   if (breakTimer > 0) {
     const player = balls[0];
-    player.health = Math.min(player.maxHealth, player.health + Math.ceil(player.maxHealth / 150));
+    const due = Math.round((healTotal * (BREAK_TICKS - breakTimer + 1)) / BREAK_TICKS);
+    player.health = Math.min(player.maxHealth, player.health + due - healed);
+    healed = due;
     player.lastHealth = player.health;
     player.armor = player.maxArmor;
     clearStatus(player);

@@ -204,7 +204,9 @@ function enemyFighter(name) {
 function setupRound() {
   resizeArena(ROUND_ARENA);
   setupFight([{ fighter: levelledFighter(progress.selected), team: 0, x: ARENA / 2, y: ARENA / 2 }]);
-  balls[0].isYou = true;
+  const player = balls[0];
+  player.isYou = true;
+  player.health = player.lastHealth = Math.max(1, Math.round(player.maxHealth * (progress.health ?? 1)));
 }
 
 const MAX_OPPONENTS = 10;
@@ -253,6 +255,7 @@ function onFightEnd(winningTeam) {
     lineup = null;
     message.textContent = `You were knocked out on round ${round}. Your coins are safe.`;
     round = 1;
+    progress.health = 1;
   }
   save();
   refresh();

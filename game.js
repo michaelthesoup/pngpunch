@@ -223,7 +223,7 @@ function update() {
 
   for (const ball of balls) {
     let look = nearestFoe(ball);
-    if (playerAim(ball) !== null) look = ball.gun ? cursorFor(ball) : cursorFoe(ball);
+    if (playerAim(ball) !== null) look = ball.gun ? cursorFor(ball) : cursorFoe(ball) || cursorFor(ball);
     if (ball.health > 0 && look && Math.abs(look.x - ball.x) > 10) ball.facing = Math.sign(look.x - ball.x);
   }
 }
@@ -536,10 +536,10 @@ function updateBats() {
     if (!running) return;
     if (!ball.bat || ball.health <= 0 || !canAct(ball)) continue;
     const other = nearestFoe(ball);
-    if (!other) continue;
     const manual = playerAim(ball) !== null;
-    const facingFoe = (manual && cursorFoe(ball)) || other;
-    if (!(ball.cleave && ball.swing > 0)) ball.aim = Math.atan2(facingFoe.y - ball.y, facingFoe.x - ball.x);
+    if (!other && !manual && !ball.swing) continue;
+    const facing = (manual && (cursorFoe(ball) || cursorFor(ball))) || other;
+    if (facing && !(ball.cleave && ball.swing > 0)) ball.aim = Math.atan2(facing.y - ball.y, facing.x - ball.x);
 
     if (isGrabbing(ball) || ball.thrownBounces > 0 || ball.launched) { ball.swing = 0; continue; }
 
@@ -554,7 +554,7 @@ function updateBats() {
     }
 
     ball.swingWait--;
-    const wantsToSwing = manual ? attacking(ball) : inBatRange(ball, other);
+    const wantsToSwing = manual ? attacking(ball) : Boolean(other) && inBatRange(ball, other);
     if (ball.swingWait <= 0 && wantsToSwing) {
       ball.cleave = Boolean(ball.sword) && Math.random() < ball.cleaveChance;
       ball.cleaved = [];
@@ -859,9 +859,9 @@ function updateGuns() {
   for (const ball of balls) {
     if (!ball.gun || ball.health <= 0) continue;
     const other = nearestFoe(ball);
-    if (!other) continue;
     const manual = playerAim(ball);
-    ball.aim = manual ?? Math.atan2(other.y - ball.y, other.x - ball.x);
+    if (!other && manual === null && !ball.burst) continue;
+    ball.aim = manual ?? (other ? Math.atan2(other.y - ball.y, other.x - ball.x) : ball.aim);
     ball.recoil *= 0.85;
     ball.fireWait--;
 
@@ -878,7 +878,7 @@ function updateGuns() {
         ball.fireWait = 45;
         shoot(ball, 0.03, ball.bulletDamage);
       }
-    } else if (--ball.reload <= 0) {
+    } else if (other && --ball.reload <= 0) {
       ball.reload = Math.floor(random(90, 200));
       shoot(ball, 0.16, ball.bulletDamage);
     }

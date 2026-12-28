@@ -82,6 +82,21 @@ function comboBoost(ball) {
   return boost;
 }
 
+const disarmChance = (parrier, holder) => parrier.dexterity / (parrier.dexterity + holder.dexterity);
+
+function disarm(holder, parrier) {
+  const type = holder.gun ? "gun" : holder.sword ? "sword" : holder.bat ? "bat" : null;
+  if (!type || Math.random() >= disarmChance(parrier, holder)) return;
+
+  const away = Math.atan2(holder.y - parrier.y, holder.x - parrier.x) + random(-0.8, 0.8);
+  const toss = (value) => Math.max(40, Math.min(ARENA - 40, value));
+  drops.push({ type, x: toss(holder.x + Math.cos(away) * 140), y: toss(holder.y + Math.sin(away) * 140) });
+  holder.holding = holder.gun = holder.bat = holder.sword = null;
+  holder.swing = holder.burst = 0;
+  holder.cleave = false;
+  addShout("DISARMED!", holder);
+}
+
 function parry(ball, attacker) {
   const dx = attacker.x - ball.x;
   const dy = attacker.y - ball.y;
@@ -107,6 +122,7 @@ function parry(ball, attacker) {
   addShout("PARRY!", ball);
   effects.push({ type: "burst", x: ball.x + dx / 2, y: ball.y + dy / 2, age: 0, life: 18 });
   sounds.parry(ball, attacker);
+  disarm(attacker, ball);
   onHit(ball);
 }
 

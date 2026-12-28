@@ -28,9 +28,9 @@ function updateKickers() {
   for (const ball of balls) {
     if (!ball.football || ball.health <= 0) continue;
     const foe = nearestFoe(ball);
-    if (!foe || !canAct(ball) || isGrabbing(ball) || ball.thrownBounces || ball.launched) continue;
-    ball.kickWait--;
     const manual = playerAim(ball);
+    if ((!foe && manual === null) || !canAct(ball) || isGrabbing(ball) || ball.thrownBounces || ball.launched) continue;
+    ball.kickWait--;
     const wantsToKick = manual === null || attacking(ball);
     const active = footballs.filter((item) => item.owner === ball).length;
     if (ball.kickWait > 0 || !wantsToKick || active >= FOOTBALL_MAX) continue;
