@@ -27,7 +27,6 @@ main { min-width: 0; }
 #skill-list li { margin: 1px 0; }
 
 #vitals { display: block; width: 204px; height: 186px; margin: 6px auto; }
-#control-line { font-size: 12px; margin-top: 4px; }
 #skill-list button { padding: 0 6px; }
 #stats { width: 100%; margin: 4px 0 0; border-collapse: collapse; font-size: 12px; }
 #stats th, #stats td { border: 1px solid black; padding: 0 4px; text-align: left; }

@@ -51,7 +51,7 @@ function aimDash(ball, x, y) {
 
 function updateMoves() {
   for (const ball of balls) {
-    ball.blocking = ball === controlled && heldKeys.has("KeyF") &&
+    ball.blocking = ball === controlled && heldKeys.has("Space") &&
       !ball.stun && !ball.dashing && !ball.thrownBounces && ball.health > 0;
     for (const timer of ["dashing", "dashWindow", "parryTicks", "parryWait", "stun", "comboTimer"]) {
       if (ball[timer] > 0) ball[timer]--;
@@ -154,11 +154,11 @@ function drawDashes(ball, left, top) {
 
 document.addEventListener("keydown", (event) => {
   if (isTyping(event.target) || event.repeat) return;
-  if (!DASH_KEYS[event.code] && event.code !== "KeyF") return;
+  if (!DASH_KEYS[event.code] && event.code !== "Space") return;
   heldKeys.add(event.code);
   if (!running || !controlled || controlled.health <= 0) return;
 
-  if (event.code === "KeyF") {
+  if (event.code === "Space") {
     if (!controlled.parryWait && !controlled.stun) {
       controlled.parryTicks = PARRY_TICKS;
       controlled.parryWait = PARRY_WAIT;

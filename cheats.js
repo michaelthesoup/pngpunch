@@ -63,4 +63,5 @@ cheatForm.addEventListener("submit", (event) => {
   setMode(mode);
   cheatNote.textContent = result;
   $("cheat-input").value = "";
+  $("cheat-input").blur();
 });

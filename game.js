@@ -56,7 +56,6 @@ let drops = [];
 let thrown = [];
 let pointer = null;
 let clicked = false;
-let wantsControl = false;
 let controlled = null;
 
 const images = {};
@@ -152,7 +151,7 @@ function setupFight(entries) {
   thrown = [];
   clicked = false;
   clearWaves();
-  controlled = wantsControl ? balls[0] : null;
+  controlled = balls[0];
   updateCamera(true);
 }
 
@@ -665,17 +664,9 @@ canvas.addEventListener("pointerleave", () => { pointer = null; });
 
 const isTyping = (element) => element.tagName === "INPUT" && ["text", "number"].includes(element.type);
 
-function toggleControl() {
-  wantsControl = !wantsControl;
-  controlled = wantsControl ? balls[0] : null;
-}
-
 document.addEventListener("keydown", (event) => {
   if (isTyping(event.target)) return;
-  if (event.code === "Space") {
-    event.preventDefault();
-    if (!event.repeat) toggleControl();
-  }
+  if (event.code === "Space") event.preventDefault();
   if (event.key.toLowerCase() === "e" && !event.repeat) pressE();
 });
 document.addEventListener("keyup", (event) => {
@@ -1080,14 +1071,15 @@ function drawHealthBar(ball) {
   const width = 104;
   const left = Math.max(0, Math.min(ARENA - width, ball.x - width / 2));
   const lift = grab && grab.victim === ball ? 36 : 0;
-  const top = Math.max(22, ball.y - hitbox(ball).h - 16 - lift);
+  const top = Math.max(56, ball.y - hitbox(ball).h - 16 - lift);
   const blocks = Math.ceil((ball.health / ball.maxHealth) * 10);
 
   ctx.fillStyle = "black";
   ctx.font = `${ball.isYou ? "bold 18px" : "16px"} 'Times New Roman', serif`;
   ctx.textAlign = "center";
-  const marker = ball === controlled ? "\u25BC " : "";
-  ctx.fillText(`${marker}${displayName(ball)}  Lv ${ball.level}  ${ball.health}`, left + width / 2, top - 6);
+  ctx.fillText(displayName(ball), left + width / 2, top - 22);
+  ctx.font = "14px 'Times New Roman', serif";
+  ctx.fillText(`Lv ${ball.level} \u00B7 ${ball.health} HP`, left + width / 2, top - 6);
 
   ctx.fillStyle = "#1ca51c";
   for (let i = 0; i < blocks; i++) ctx.fillRect(left + 3 + i * 10, top + 3, 8, 6);

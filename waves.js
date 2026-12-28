@@ -32,6 +32,7 @@ function sendWave() {
 
   message.textContent = `Round ${round}: fight!`;
   sounds.start();
+  refresh();
 }
 
 function finishWave() {

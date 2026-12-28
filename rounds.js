@@ -289,7 +289,6 @@ function updateStats() {
   const tidy = (number) => Math.round(number * 10) / 10;
 
   drawVitals(ball);
-  $("control-line").textContent = ball === controlled ? "You have control (Space to let go)" : "Computer has control (press Space)";
 
   const rows = [
     ["Punch", ball.noPunch ? "None" : tidy(ball.damage)],
@@ -387,8 +386,8 @@ function refresh() {
   $("name-form").hidden = !naming;
   $("change-name").hidden = naming;
   $("change-name").disabled = running;
-  $("stop").hidden = !running;
-  $("stop").textContent = rounds ? "End run" : "End fight";
+  $("stop").hidden = !running || (rounds && !breakTimer);
+  $("stop").textContent = rounds ? "End round" : "End fight";
   buildShop();
   buildSkills();
 }
@@ -427,7 +426,7 @@ $("start").addEventListener("click", startFight);
 $("stop").addEventListener("click", () => {
   const wasRounds = mode === "rounds";
   setMode(mode);
-  if (wasRounds) message.textContent = `Run ended. You're on round ${round}.`;
+  if (wasRounds) message.textContent = `Round ended. Next up is round ${round}.`;
 });
 
 $("mode-rounds").addEventListener("click", () => setMode("rounds"));
@@ -443,7 +442,10 @@ $("reset-save").addEventListener("click", () => {
   setMode("rounds");
 });
 
-foePicker.addEventListener("change", () => setMode("sandbox"));
+foePicker.addEventListener("change", () => {
+  foePicker.blur();
+  setMode("sandbox");
+});
 countBox.addEventListener("change", () => setMode("sandbox"));
 
 slider.addEventListener("input", () => {

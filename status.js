@@ -71,5 +71,5 @@ function drawStatus(ball, left, top, width) {
   ctx.fillStyle = "#8a0000";
   ctx.font = "14px 'Times New Roman', serif";
   ctx.textAlign = "center";
-  ctx.fillText(text, left + width / 2, top - 24);
+  ctx.fillText(text, left + width / 2, top - 40);
 }
