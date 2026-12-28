@@ -69,7 +69,7 @@ const FIGHTERS = [
   },
   {
     name: "Guy",
-    hitSounds: ["sound/guy_hit1.mp3", "sound/guy_hit2.mp3"],
+    hitSounds: ["sound/guy_hit1.mp3", "sound/guy_hit2.mp3", "sound/guy_hit3.mp3"],
     color: "black",
     image: "images/guy.png",
     hitImage: "images/guy_hit.png",
