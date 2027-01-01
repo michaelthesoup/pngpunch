@@ -10,13 +10,14 @@ function load(path) {
 
 const players = {};
 
-function playFile(path, onFail) {
+function playFile(path, onFail, volume = 1) {
   if (!path || !document.getElementById("sound").checked) return;
   if (load(path).error) return;
   players[path] ??= { next: 0, list: [0, 1, 2, 3].map(() => new Audio(path)) };
   const pool = players[path];
   const audio = pool.list[pool.next++ % pool.list.length];
   audio.currentTime = 0;
+  audio.volume = volume;
   audio.play().catch(() => {
     console.warn("Couldn't play " + path);
     if (onFail) onFail();
@@ -37,6 +38,9 @@ function playHit(winner, loser) {
   if (!choices.length) choices = spares;
   playFile(pick(choices), () => playFile(pick(spares)));
 }
+
+const WARN_SOUND = "sound/deadshot_warning.mp3";
+const WARN_VOLUME = 0.3;
 
 const RESULT_TYPES = ["mp3", "wav", "ogg", "m4a"];
 const resultPaths = (name) => RESULT_TYPES.map((type) => `sound/${name}.${type}`);
@@ -63,17 +67,20 @@ const sounds = {
   parry: (a, b) => (load("sound/parry.mp3").error ? playHit(a, b) : playFile("sound/parry.mp3")),
   block: (a, b) => (load("sound/block.mp3").error ? playHit(b, a) : playFile("sound/block.mp3")),
   shot: (path) => playFile(path),
+  reload: (path) => playFile(path),
+  warn: () => playFile(WARN_SOUND, null, WARN_VOLUME),
   strike: (a, b) => (load(a.strikeSound).error ? playHit(a, b) : playFile(a.strikeSound)),
   win: () => playResult("win"),
   lose: () => playResult("lose"),
 };
 
-["sound/start.mp3", "sound/hit.mp3", "sound/parry.mp3", "sound/block.mp3"].forEach(load);
+["sound/start.mp3", "sound/hit.mp3", "sound/parry.mp3", "sound/block.mp3", WARN_SOUND].forEach(load);
 ["win", "lose"].flatMap(resultPaths).forEach(load);
 FIGHTERS.forEach((fighter) => {
   load(screamPath(fighter.name));
   (fighter.hitSounds || []).forEach(load);
   if (fighter.shotSound) load(fighter.shotSound);
+  if (fighter.reloadSound) load(fighter.reloadSound);
   if (fighter.kickSound) load(fighter.kickSound);
   if (fighter.swingSound) load(fighter.swingSound);
   if (fighter.cleaveSound) load(fighter.cleaveSound);

@@ -32,6 +32,7 @@ function startDash(ball) {
   ball.wallHit = false;
   ball.cooldown = 0;
   aimDash(ball, x, y);
+  if (ball === controlled) onDash();
 }
 
 const heldBy = (ball) => (ball.remote ? ball.remote.held : heldKeys);
@@ -55,7 +56,7 @@ function updateMoves() {
   for (const ball of balls) {
     ball.blocking = Boolean(ball === controlled || ball.remote) && heldBy(ball).has("Space") &&
       !ball.stun && !ball.dashing && !ball.thrownBounces && ball.health > 0;
-    for (const timer of ["dashing", "dashWindow", "parryTicks", "parryWait", "stun", "comboTimer"]) {
+    for (const timer of ["dashing", "dashWindow", "parryTicks", "parryWait", "stun", "comboTimer", "lostWait"]) {
       if (ball[timer] > 0) ball[timer]--;
     }
     if (ball.charges < ball.dashes && ++ball.recharge >= RECHARGE_TICKS) {
@@ -90,9 +91,11 @@ function disarm(holder, parrier) {
 
   const away = Math.atan2(holder.y - parrier.y, holder.x - parrier.x) + random(-0.8, 0.8);
   const toss = (value) => Math.max(40, Math.min(ARENA - 40, value));
-  drops.push({ type, x: toss(holder.x + Math.cos(away) * 140), y: toss(holder.y + Math.sin(away) * 140) });
+  const drop = weaponDrop(holder, type, toss(holder.x + Math.cos(away) * 140), toss(holder.y + Math.sin(away) * 140));
+  drops.push({ ...drop, lostBy: holder.uid });
+  holder.lostWait = holder.abilities ? LASSO_BACK_WAIT : PICKUP_WAIT;
   holder.holding = holder.gun = holder.bat = holder.sword = null;
-  holder.swing = holder.burst = 0;
+  holder.swing = holder.burst = holder.fanfire = holder.reloading = 0;
   holder.cleave = false;
   addShout("DISARMED!", holder);
 }
@@ -122,7 +125,9 @@ function parry(ball, attacker) {
   addShout("PARRY!", ball);
   effects.push({ type: "burst", x: ball.x + dx / 2, y: ball.y + dy / 2, age: 0, life: 18 });
   sounds.parry(ball, attacker);
+  if (ball === controlled) onParry();
   disarm(attacker, ball);
+  tryFanfire(ball);
   onHit(ball);
 }
 

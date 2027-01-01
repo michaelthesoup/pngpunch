@@ -7,17 +7,23 @@ const BREAK_HEAL = 0.25;
 
 let incoming = [];
 let breakTimer = 0;
-let healTotal = 0;
-let healed = 0;
+let resting = false;
+let healTicks = 0;
+let tutorialDone = false;
 
-const wavePending = () => breakTimer > 0 || incoming.length > 0;
+const wavePending = () => resting || incoming.length > 0;
 
 function clearWaves() {
   incoming = [];
-  breakTimer = 0;
+  breakTimer = healTicks = 0;
+  resting = false;
 }
 
 function sendWave() {
+  clearWaves();
+  tutorialDone = false;
+  clearMoves();
+  refillGun(balls[0]);
   if (!lineup || lineup.round !== round) lineup = { round, names: enemiesForRound(round) };
   balls = balls.filter((ball) => ball.health > 0);
   drops = drops.slice(-MAX_DROPS_LEFT);
@@ -38,36 +44,68 @@ function sendWave() {
   refresh();
 }
 
+function rememberHealth() {
+  progress.health = balls[0].health / balls[0].maxHealth;
+  save();
+}
+
 function finishWave() {
   progress.best = Math.max(progress.best, round);
   round++;
-  breakTimer = BREAK_TICKS;
+  resting = true;
+  healTicks = BREAK_TICKS;
+  breakTimer = autoBox.checked ? BREAK_TICKS : 0;
   bullets = [];
   footballs = [];
+  clearMoves();
+  refillGun(balls[0]);
   grab = null;
   balls.forEach(endVolley);
-  const player = balls[0];
-  healTotal = Math.round(player.maxHealth * BREAK_HEAL);
-  healed = 0;
-  progress.health = Math.min(1, (player.health + healTotal) / player.maxHealth);
   sounds.win();
-  save();
+  rememberHealth();
   refresh();
 }
 
-function updateWaves() {
-  if (breakTimer > 0) {
-    const player = balls[0];
-    const due = Math.round((healTotal * (BREAK_TICKS - breakTimer + 1)) / BREAK_TICKS);
-    player.health = Math.min(player.maxHealth, player.health + due - healed);
-    healed = due;
-    player.lastHealth = player.health;
-    player.armor = player.maxArmor;
-    clearStatus(player);
-    message.textContent = `Round ${round - 1} cleared! Next wave in ${Math.ceil(breakTimer / 60)}...`;
-    if (--breakTimer === 0) sendWave();
-    return;
+function healAmount(player) {
+  const total = player.maxHealth * BREAK_HEAL;
+  const done = BREAK_TICKS - healTicks;
+  return Math.round((total * (done + 1)) / BREAK_TICKS) - Math.round((total * done) / BREAK_TICKS);
+}
+
+function rest() {
+  const player = balls[0];
+  player.armor = player.maxArmor;
+  clearStatus(player);
+
+  if (healTicks > 0) {
+    const health = Math.min(player.maxHealth, player.health + healAmount(player));
+    healTicks--;
+    if (health !== player.health) {
+      player.health = player.lastHealth = health;
+      rememberHealth();
+    }
   }
+
+  const cleared = `Round ${round - 1} cleared!`;
+  message.textContent = breakTimer
+    ? `${cleared} Next wave in ${Math.ceil(breakTimer / 60)}...`
+    : `${cleared} Press Start round ${round} when you're ready.`;
+  if (breakTimer && --breakTimer === 0) sendWave();
+}
+
+function swapPlayer() {
+  const old = balls[0];
+  const player = createBall(levelledFighter(progress.selected), old.x, old.y, 0);
+  player.isYou = true;
+  player.vx = old.vx;
+  player.vy = old.vy;
+  player.health = player.lastHealth = Math.max(1, Math.round((player.maxHealth * old.health) / old.maxHealth));
+  balls[0] = controlled = player;
+  rememberHealth();
+}
+
+function updateWaves() {
+  if (resting) return rest();
 
   for (const ball of incoming) {
     if (ball.delay > 0) {

@@ -27,6 +27,7 @@
       </div>
       <div id="health-text"></div>
       <div id="health-bar"><div id="health-fill"></div></div>
+      <div id="armor-bar" hidden><div id="armor-fill"></div></div>
       <ul id="condition"></ul>
       <table id="stats"></table>
     </aside>
@@ -56,6 +57,7 @@
         <button id="stop" hidden>End run</button>
         <label><input type="checkbox" id="sound" checked> Sound</label>
         <label><input type="checkbox" id="follow" checked> Follow camera</label>
+        <label id="auto-label"><input type="checkbox" id="auto-next"> Auto next round</label>
       </p>
       <div id="online-controls" hidden>
         <p>
@@ -90,6 +92,7 @@
   <script src="status.js"></script>
   <script src="moves.js"></script>
   <script src="football.js"></script>
+  <script src="cowboy.js"></script>
   <script src="waves.js"></script>
   <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth-compat.js"></script>

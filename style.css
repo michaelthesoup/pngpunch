@@ -30,6 +30,8 @@ main { min-width: 0; }
 #health-text { margin-top: 8px; }
 #health-bar { height: 12px; border: 1px solid black; }
 #health-fill { height: 100%; background: #1ca51c; }
+#armor-bar { height: 6px; border: 1px solid black; border-top: 0; }
+#armor-fill { height: 100%; background: #777; }
 #condition { margin: 6px 0; padding-left: 20px; text-align: left; }
 #stats { width: 100%; margin: 6px 0 0; border-collapse: collapse; font-size: 13px; }
 #stats th, #stats td { border: 1px solid black; padding: 0 4px; text-align: left; }

@@ -23,7 +23,7 @@ function resizeView() {
 function updateCamera(instantly) {
   let x = ARENA / 2, y = ARENA / 2, zoom = view / ARENA;
   const alive = [...balls, ...incoming].filter((ball) => ball.health > 0);
-  if (followBox.checked && alive.length && !breakTimer) {
+  if (followBox.checked && alive.length && !resting) {
     const xs = alive.map((ball) => ball.x), ys = alive.map((ball) => ball.y);
     const minX = Math.min(...xs), maxX = Math.max(...xs);
     const minY = Math.min(...ys), maxY = Math.max(...ys);
@@ -74,6 +74,8 @@ function isLoaded(img) {
   return img && img.complete && img.naturalWidth > 0;
 }
 
+let nextBallId = 0;
+
 function createBall(fighter, x, y, team) {
   const angle = Math.random() * Math.PI * 2;
   return {
@@ -88,6 +90,14 @@ function createBall(fighter, x, y, team) {
     thrownBounces: 0,
     spin: 0,
     gunImg: loadImage(fighter.gun),
+    uid: ++nextBallId,
+    lostWait: 0,
+    gunFrom: fighter.gun ? fighter.name : null,
+    ammo: fighter.gun ? CLIP : 0,
+    reserve: fighter.reserve ?? 0,
+    reloading: 0,
+    fanfire: 0,
+    abilityWait: 240,
     aim: 0,
     reload: 60,
     fireWait: 0,
@@ -148,6 +158,7 @@ function setupFight(entries) {
   grab = null;
   bullets = [];
   footballs = [];
+  clearMoves();
   drops = [];
   thrown = [];
   clicked = false;
@@ -213,6 +224,8 @@ function update() {
 
   if (!running) return;
   updatePickups();
+  updateAbilities();
+  if (!running) return;
   updateGuns();
   updateBats();
   updateBullets();
@@ -257,7 +270,7 @@ function move(ball, other) {
   ball.vx += (dx / distance) * pull;
   ball.vy += (dy / distance) * pull;
 
-  const loot = ball.canPickUp && !ball.gun && !ball.bat && nearestDrop(ball);
+  const loot = wantedDrop(ball);
   if (loot) {
     const far = Math.hypot(loot.x - ball.x, loot.y - ball.y) || 1;
     ball.vx += ((loot.x - ball.x) / far) * 0.3;
@@ -691,7 +704,13 @@ const GRAB_RANGE = 90;
 
 function dropWeapon(ball) {
   const type = ball.gun ? "gun" : ball.sword ? "sword" : ball.bat ? "bat" : null;
-  if (type) drops.push({ type, x: ball.x, y: ball.y + ball.size * 0.7 });
+  if (type) drops.push(weaponDrop(ball, type, ball.x, ball.y + ball.size * 0.7));
+}
+
+function weaponDrop(ball, type, x, y) {
+  const drop = { type, x, y };
+  if (type === "gun") Object.assign(drop, { from: ball.gunFrom, image: ball.gun, ammo: ball.ammo, reserve: ball.reserve });
+  return drop;
 }
 
 function nearestDrop(ball) {
@@ -699,13 +718,22 @@ function nearestDrop(ball) {
   return [...drops].sort((a, b) => distance(a) - distance(b))[0];
 }
 
+const isHuman = (ball) => ball === controlled || Boolean(ball.remote);
+const ownDrop = (ball) => drops.find((drop) => drop.lostBy === ball.uid);
+
+function wantedDrop(ball) {
+  if (ball.gun || ball.bat || ball.lostWait) return null;
+  if (ball.canPickUp) return nearestDrop(ball);
+  return ball.abilities || isHuman(ball) ? null : ownDrop(ball);
+}
+
 function updatePickups() {
   for (const ball of balls) {
-    if (!ball.canPickUp || ball === controlled || ball.remote || ball.health <= 0 || ball.gun || ball.bat || !canAct(ball)) continue;
-    const drop = nearestDrop(ball);
+    if (isHuman(ball) || ball.health <= 0 || !canAct(ball)) continue;
+    const drop = wantedDrop(ball);
     if (!drop || Math.hypot(drop.x - ball.x, drop.y - ball.y) > GRAB_RANGE) continue;
     drops.splice(drops.indexOf(drop), 1);
-    equip(ball, drop.type);
+    equip(ball, drop.type, drop);
   }
 }
 
@@ -717,18 +745,27 @@ function pressE(player = controlled || balls[0]) {
   const drop = nearestDrop(player);
   if (!drop || Math.hypot(drop.x - player.x, drop.y - player.y) > PICKUP_RANGE) return;
   drops.splice(drops.indexOf(drop), 1);
-  equip(player, drop.type);
+  equip(player, drop.type, drop);
 }
 
-function equip(ball, type) {
-  const owner = FIGHTERS.find((fighter) => fighter[type]);
+function equip(ball, type, drop) {
+  const from = type === "gun" && (drop?.from ?? ball.gunFrom);
+  const owner = (from && fighterNamed(from)) || FIGHTERS.find((fighter) => fighter[type]);
   ball.holding = type;
   if (type === "gun") {
     ball.gun = owner.gun;
     ball.gunImg = loadImage(owner.gun);
     ball.bulletDamage = owner.bulletDamage * (ball.attackBoost || 1);
     ball.shotSound = owner.shotSound;
+    ball.reloadSound = owner.reloadSound;
     ball.reload = 40;
+    ball.gunFrom = owner.name;
+    if (drop) {
+      ball.ammo = drop.ammo ?? CLIP;
+      ball.reserve = drop.reserve ?? owner.reserve;
+      ball.reloading = 0;
+      startReload(ball);
+    }
   } else {
     ball.bat = owner[type];
     ball.batImg = loadImage(owner[type]);
@@ -750,6 +787,7 @@ function throwWeapon(ball) {
     type,
     owner: ball,
     img: type === "gun" ? ball.gunImg : ball.batImg,
+    image: type === "gun" ? ball.gun : ball.bat,
     damage: (type === "gun" ? 14 : 18) * (ball.attackBoost || 1),
     x: ball.x,
     y: ball.y,
@@ -758,7 +796,7 @@ function throwWeapon(ball) {
     spin: 0,
   });
   ball.holding = ball.gun = ball.bat = ball.sword = null;
-  ball.swing = 0;
+  ball.swing = ball.burst = ball.fanfire = ball.reloading = 0;
 }
 
 function updateThrownWeapons() {
@@ -802,7 +840,7 @@ function drawItem(type, img, x, y, angle) {
 function drawLoose() {
   for (const drop of drops) {
     const owner = FIGHTERS.find((fighter) => fighter[drop.type]);
-    drawItem(drop.type, loadImage(owner[drop.type]), drop.x, drop.y, 0);
+    drawItem(drop.type, loadImage(drop.image ?? owner[drop.type]), drop.x, drop.y, 0);
   }
   for (const item of thrown) drawItem(item.type, item.img, item.x, item.y, item.spin);
 }
@@ -860,14 +898,28 @@ function updateGuns() {
     if (!ball.gun || ball.health <= 0) continue;
     const other = nearestFoe(ball);
     const manual = playerAim(ball);
-    if (!other && manual === null && !ball.burst) continue;
+    updateReload(ball);
+    if (!other && manual === null && !ball.burst && !ball.fanfire) continue;
     ball.aim = manual ?? (other ? Math.atan2(other.y - ball.y, other.x - ball.x) : ball.aim);
     ball.recoil *= 0.85;
     ball.fireWait--;
 
     if (isGrabbing(ball) || ball.thrownBounces > 0 || !canAct(ball)) continue;
 
-    if (ball.burst > 0) {
+    if (ball.reloading || isAiming(ball)) continue;
+    startReload(ball);
+    if (ball.ammo <= 0) {
+      ball.burst = ball.fanfire = 0;
+      continue;
+    }
+
+    if (ball.fanfire > 0) {
+      if (--ball.burstWait > 0) continue;
+      fanShot(ball);
+      ball.fanfire--;
+      ball.burstWait = FANFIRE_GAP;
+      ball.hitTimer = 12;
+    } else if (ball.burst > 0) {
       if (--ball.burstWait > 0) continue;
       shoot(ball, 0.07, ball.burstDamage);
       ball.burst--;
@@ -886,6 +938,8 @@ function updateGuns() {
 }
 
 function shoot(ball, spread, damage) {
+  if (ball.ammo <= 0) return;
+  ball.ammo--;
   ball.recoil = 14;
   const gun = gunPosition(ball);
   const angle = ball.aim + random(-spread, spread);
@@ -898,6 +952,7 @@ function shoot(ball, spread, damage) {
     vy: Math.sin(angle) * 18,
   });
   sounds.shot(ball.shotSound);
+  startReload(ball);
 }
 
 function updateBullets() {
@@ -1072,6 +1127,7 @@ function checkWinner() {
   grab = null;
   bullets = [];
   footballs = [];
+  clearMoves();
   for (const ball of balls) ball.thrownBounces = ball.spin = 0;
   shake = 24;
   if (mode === "online") return onlineResult(standing[0]);
@@ -1126,6 +1182,7 @@ function draw() {
 
   for (const ball of balls) drawFighter(ball);
   incoming.forEach(drawFighter);
+  drawLassos();
   drawLoose();
   for (const ball of balls) drawShield(ball);
   for (const ball of balls) drawGun(ball);
@@ -1135,10 +1192,23 @@ function draw() {
   drawFlyingBlood();
   drawEffects("burst");
   for (const ball of balls) if (ball.health > 0) drawHealthBar(ball);
+  drawMarks();
+  drawEffects("tracer");
   drawEffects("number");
   drawPrompt();
   ctx.restore();
   drawVolleyCounter();
+  drawTutorial();
+}
+
+const TUTORIALS = { 1: "Use WASD to dash", 2: "Hold Space to block. Tap it just before a hit to parry." };
+
+function drawTutorial() {
+  if (mode !== "rounds" || !running || resting || tutorialDone || !TUTORIALS[round]) return;
+  ctx.fillStyle = "black";
+  ctx.font = "bold 28px 'Times New Roman', serif";
+  ctx.textAlign = "center";
+  ctx.fillText(TUTORIALS[round], view / 2, balls.some((ball) => ball.volley > 0) ? 74 : 40);
 }
 
 function drawVolleyCounter() {
@@ -1193,7 +1263,15 @@ function drawEffects(type) {
     ctx.save();
     ctx.translate(effect.x, effect.y);
 
-    if (type === "burst") {
+    if (type === "tracer") {
+      ctx.globalAlpha = 1 - effect.age / effect.life;
+      ctx.strokeStyle = "black";
+      ctx.lineWidth = 9;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(effect.toX - effect.x, effect.toY - effect.y);
+      ctx.stroke();
+    } else if (type === "burst") {
       const radius = 25 + effect.age * 4;
       ctx.beginPath();
       for (let i = 0; i < 20; i++) {

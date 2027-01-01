@@ -5,6 +5,7 @@ const SHOP = [
   { name: "Wrestler", price: 250 },
   { name: "Gunman", price: 500 },
   { name: "Footballer", price: 650 },
+  { name: "Cowboy", price: 800 },
   { name: "Knight", price: 900 },
   { name: "Gorilla", price: 5000 },
 ];
@@ -17,6 +18,7 @@ const ENEMIES = {
   Boxer:    { fighter: "Boxer",    health: 0.85, damage: 0.75, coins: 50, cost: 3.5, from: 7 },
   Gunman:   { fighter: "Gunman",   health: 0.8,  damage: 0.65, coins: 60, cost: 4,   from: 8 },
   Footballer: { fighter: "Footballer", health: 0.8, damage: 0.65, coins: 60, cost: 4, from: 8 },
+  Cowboy:   { fighter: "Cowboy",   health: 0.8,  damage: 0.6,  coins: 75, cost: 5,   from: 10 },
   Knight:   { fighter: "Knight",   health: 0.8,  damage: 0.55, coins: 70, cost: 4.5, from: 9 },
 };
 const MAX_ENEMIES = 4;
@@ -292,6 +294,8 @@ function updateCondition(ball) {
   const share = ball.health / ball.maxHealth;
   $("health-text").textContent = `Health ${ball.health} / ${ball.maxHealth}`;
   $("health-fill").style.width = `${share * 100}%`;
+  $("armor-bar").hidden = !ball.maxArmor;
+  if (ball.maxArmor) $("armor-fill").style.width = `${(ball.armor / ball.maxArmor) * 100}%`;
 
   const items = [ball.health <= 0 ? "Dead" : share < DRIP_BELOW ? "Critical" : share < 0.7 ? "Hurt" : "Healthy"];
   if (ball.bleeding) items.push(`Bleeding ${ball.bleeding}x`);
@@ -321,7 +325,7 @@ function updateStats() {
     ["Knockback", ball.knockback],
   ];
   if (ball.bat) rows.push([ball.sword ? "Sword" : "Bat", tidy(ball.batDamage)]);
-  if (ball.gun) rows.push(["Bullet", tidy(ball.bulletDamage)]);
+  if (ball.gun) rows.push(["Bullet", tidy(ball.bulletDamage)], ["Ammo", `${ball.ammo} / ${ball.reserve}`]);
   if (ball.football) rows.push(["Football", tidy(ball.ballDamage)]);
   rows.push(["Combo", ball.combo]);
 
@@ -371,7 +375,7 @@ function buildShop() {
     if (owned) {
       const chosen = progress.selected === item.name;
       button.textContent = chosen ? "Selected" : "Select";
-      button.disabled = chosen || running || onlineBusy();
+      button.disabled = chosen || (running && !resting) || onlineBusy();
     } else {
       button.textContent = `Buy: ${item.price} coins`;
       button.disabled = item !== next || progress.coins < item.price;
@@ -382,9 +386,10 @@ function buildShop() {
         progress.owned.push(item.name);
       }
       const free = !running && !onlineBusy();
-      if (free) progress.selected = item.name;
+      if (free || resting) progress.selected = item.name;
       save();
       if (free) setMode(mode);
+      else if (resting) swapPlayer();
       refresh();
     });
 
@@ -409,13 +414,13 @@ function refresh() {
   $("status").textContent = `Round ${round} | Coins: ${progress.coins} | Best: ${progress.best}`;
   $("start").hidden = online;
   $("start").textContent = rounds ? `Start round ${round}` : "Start";
-  $("start").disabled = rounds && (running || !progress.playerName);
+  $("start").disabled = rounds && ((running && !resting) || !progress.playerName);
+  $("auto-label").hidden = !rounds;
   const naming = !progress.playerName || editingName;
   $("name-form").hidden = !naming;
   $("change-name").hidden = naming;
-  $("change-name").disabled = running;
-  $("stop").hidden = online || !running || (rounds && !breakTimer);
-  $("stop").textContent = rounds ? "End round" : "End fight";
+  $("change-name").disabled = running && !resting;
+  $("stop").hidden = online || rounds || !running;
   cheatsAllowed(!online);
   buildShop();
   buildSkills();
@@ -443,8 +448,9 @@ function setMode(newMode) {
 }
 
 function startFight() {
+  $("start").blur();
   if (mode === "rounds") {
-    setupRound();
+    if (!resting) setupRound();
     running = true;
     sendWave();
   } else {
@@ -458,11 +464,24 @@ function startFight() {
 
 $("start").addEventListener("click", startFight);
 
-$("stop").addEventListener("click", () => {
-  const wasRounds = mode === "rounds";
-  setMode(mode);
-  if (wasRounds) message.textContent = `Round ended. Next up is round ${round}.`;
+$("stop").addEventListener("click", () => setMode(mode));
+
+const autoBox = $("auto-next");
+autoBox.checked = Boolean(progress.autoNext);
+autoBox.addEventListener("change", () => {
+  progress.autoNext = autoBox.checked;
+  save();
+  if (resting) breakTimer = autoBox.checked ? BREAK_TICKS : 0;
+  autoBox.blur();
 });
+
+function onDash() {
+  if (round === 1) tutorialDone = true;
+}
+
+function onParry() {
+  if (round === 2) tutorialDone = true;
+}
 
 $("mode-rounds").addEventListener("click", () => setMode("rounds"));
 $("mode-sandbox").addEventListener("click", () => setMode("sandbox"));

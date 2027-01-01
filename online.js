@@ -5,7 +5,7 @@ const REQUEUE_MS = 6000;
 const CONNECT_MS = 12000;
 const SILENCE_MS = 8000;
 const PEER_SETTINGS = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
-const NET_SOUNDS = ["start", "scream", "hit", "parry", "block", "shot", "strike"];
+const NET_SOUNDS = ["start", "scream", "hit", "parry", "block", "shot", "strike", "reload", "warn"];
 const INPUT_KEYS = ["KeyW", "KeyA", "KeyS", "KeyD", "Space"];
 
 let net = null;
@@ -264,7 +264,9 @@ function sendSnapshot() {
     grab: grab && [balls.indexOf(grab.holder), balls.indexOf(grab.victim)],
     bullets: bullets.map(({ x, y, vx, vy }) => ({ x, y, vx, vy })),
     footballs: footballs.map(({ x, y, spin }) => ({ x, y, spin })),
-    thrown: thrown.map(({ type, x, y, spin }) => ({ type, x, y, spin })),
+    thrown: thrown.map(({ type, x, y, spin, image }) => ({ type, x, y, spin, image })),
+    lassos: lassos.map((rope) => ({ ...rope, owner: balls.indexOf(rope.owner), target: rope.fetch ? drops.indexOf(rope.target) : balls.indexOf(rope.target) })),
+    marks: marks.map((mark) => ({ ticks: mark.ticks, owner: balls.indexOf(mark.owner), target: balls.indexOf(mark.target) })),
     drops,
     effects: fresh,
     ...net.out,
@@ -272,7 +274,7 @@ function sendSnapshot() {
   net.out = { sounds: [], wounds: [] };
 }
 
-const weaponImage = (type) => loadImage(FIGHTERS.find((fighter) => fighter[type])[type]);
+const linked = (item) => ({ ...item, owner: balls[item.owner], target: balls[item.target] });
 
 function applySnapshot(state) {
   state.balls.forEach((data, i) => {
@@ -287,7 +289,9 @@ function applySnapshot(state) {
   bullets = state.bullets;
   const football = loadImage(fighterNamed("Footballer").football);
   footballs = state.footballs.map((item) => ({ ...item, img: football }));
-  thrown = state.thrown.map((item) => ({ ...item, img: weaponImage(item.type) }));
+  thrown = state.thrown.map((item) => ({ ...item, img: loadImage(item.image) }));
+  lassos = state.lassos.map((rope) => (rope.fetch ? { ...rope, owner: balls[rope.owner], target: drops[rope.target] } : linked(rope)));
+  marks = state.marks.map(linked);
   drops = state.drops;
   effects.push(...state.effects);
   for (const [index, amount] of state.wounds) {
