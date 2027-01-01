@@ -75,6 +75,7 @@ const sounds = {
 };
 
 ["sound/start.mp3", "sound/hit.mp3", "sound/parry.mp3", "sound/block.mp3", WARN_SOUND].forEach(load);
+["boss", "horse", "slam", "sword_drop"].forEach((name) => load(`sound/${name}.mp3`));
 ["win", "lose"].flatMap(resultPaths).forEach(load);
 FIGHTERS.forEach((fighter) => {
   load(screamPath(fighter.name));

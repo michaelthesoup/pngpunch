@@ -63,9 +63,14 @@ const isBusy = (ball) => ball.fanfire || ball.burst || isAiming(ball) || lassos.
 function useAbility(ball, target) {
   const choices = ["lasso"];
   if (ball.gun && ball.ammo > 0 && !ball.reloading) choices.push("deadshot");
+  if (ball.isBoss && ball.gun && ball.ammo >= FANFIRE_NEEDS && !ball.reloading) choices.push("fanfire");
   const move = pick(choices);
 
-  if (move === "deadshot") {
+  if (move === "fanfire") {
+    ball.fanfire = ball.ammo;
+    ball.burstWait = 12;
+    addShout("FANFIRE!", ball);
+  } else if (move === "deadshot") {
     marks.push({ owner: ball, target, ticks: DEADSHOT_AIM });
     addShout("DEADSHOT!", ball);
   } else {
@@ -130,7 +135,7 @@ function updateAbilities() {
     const target = (manual && cursorFoe(ball)) || nearestFoe(ball);
     if (!target || isBusy(ball)) continue;
     if (--ball.abilityWait > 0) continue;
-    ball.abilityWait = Math.floor(random(300, 480));
+    ball.abilityWait = Math.floor(ball.isBoss ? random(150, 240) : random(300, 480));
     useAbility(ball, target);
   }
   updateLassos();

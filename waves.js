@@ -17,6 +17,7 @@ function clearWaves() {
   incoming = [];
   breakTimer = healTicks = 0;
   resting = false;
+  clearBoss();
 }
 
 function sendWave() {
@@ -24,11 +25,12 @@ function sendWave() {
   tutorialDone = false;
   clearMoves();
   refillGun(balls[0]);
+  const boss = isBossRound(round);
   if (!lineup || lineup.round !== round) lineup = { round, names: enemiesForRound(round) };
   balls = balls.filter((ball) => ball.health > 0);
   drops = drops.slice(-MAX_DROPS_LEFT);
 
-  incoming = lineup.names.map((name, i) => {
+  incoming = boss ? [createBoss()] : lineup.names.map((name, i) => {
     const side = i % 2 ? -1 : 1;
     const x = side > 0 ? ARENA + 80 : -80;
     const ball = createBall(enemyFighter(name), x, (ARENA * (i + 1)) / (lineup.names.length + 1), 1);
@@ -39,7 +41,7 @@ function sendWave() {
     return ball;
   });
 
-  message.textContent = `Round ${round}: fight!`;
+  message.textContent = boss ? `Round ${round}: boss round!` : `Round ${round}: fight!`;
   progress.best = Math.max(progress.best, round);
   save();
   submitRound();
@@ -60,6 +62,7 @@ function finishWave() {
   bullets = [];
   footballs = [];
   clearMoves();
+  clearBoss();
   refillGun(balls[0]);
   grab = null;
   balls.forEach(endVolley);

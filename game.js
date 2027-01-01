@@ -224,6 +224,8 @@ function update() {
 
   if (!running) return;
   updatePickups();
+  updateBoss();
+  if (!running) return;
   updateAbilities();
   if (!running) return;
   updateGuns();
@@ -859,7 +861,7 @@ function drawPrompt() {
 function drawWeaponShape(type, img, length = type === "sword" ? SWORD_LENGTH : BAT_LENGTH) {
   if (type === "gun") {
     if (isLoaded(img)) {
-      const w = 64;
+      const w = gunWidth(img);
       const h = w * (img.naturalHeight / img.naturalWidth);
       ctx.drawImage(img, -w / 2, -h / 2, w, h);
     } else {
@@ -888,8 +890,13 @@ function startBurst(shooter) {
   addShout("RAPID FIRE!", shooter);
 }
 
+const GUN_WIDTH = 64;
+const GUN_WIDTHS = { "images/flintlock.png": 130 };
+const gunWidth = (img) => GUN_WIDTHS[img?.getAttribute("src")] || GUN_WIDTH;
+
 function gunPosition(ball) {
-  const reach = hitbox(ball).w + 26 - ball.recoil;
+  const extra = ((gunWidth(ball.gunImg) - GUN_WIDTH) * ball.size) / 180;
+  const reach = hitbox(ball).w + 26 + extra - ball.recoil;
   return { x: ball.x + Math.cos(ball.aim) * reach, y: ball.y + Math.sin(ball.aim) * reach };
 }
 
@@ -1001,6 +1008,7 @@ function drawGun(ball) {
   ctx.translate(gun.x, gun.y);
   ctx.rotate(ball.aim);
   if (Math.cos(ball.aim) < 0) ctx.scale(1, -1);
+  ctx.scale(ball.size / 90, ball.size / 90);
 
   drawWeaponShape("gun", ball.gunImg);
   ctx.restore();
@@ -1176,6 +1184,7 @@ function draw() {
     ctx.strokeRect(0, line, ARENA, 0);
   }
   drawBlood();
+  drawBossGround();
   ctx.strokeStyle = "black";
   ctx.lineWidth = 4;
   ctx.strokeRect(0, 0, ARENA, ARENA);
@@ -1190,13 +1199,15 @@ function draw() {
   drawBullets();
   drawFootballs();
   drawFlyingBlood();
+  drawBossHazards();
   drawEffects("burst");
-  for (const ball of balls) if (ball.health > 0) drawHealthBar(ball);
+  for (const ball of balls) if (ball.health > 0 && !ball.isBoss) drawHealthBar(ball);
   drawMarks();
   drawEffects("tracer");
   drawEffects("number");
   drawPrompt();
   ctx.restore();
+  drawBossScreen();
   drawVolleyCounter();
   drawTutorial();
 }
@@ -1217,7 +1228,7 @@ function drawVolleyCounter() {
   ctx.fillStyle = "black";
   ctx.font = "bold 30px 'Times New Roman', serif";
   ctx.textAlign = "center";
-  ctx.fillText(`${displayName(puncher)} volley: ${puncher.volley}`, view / 2, 36);
+  ctx.fillText(`${displayName(puncher)} volley: ${puncher.volley}`, view / 2, bossFight ? 90 : 36);
 }
 
 function drawFighter(ball) {

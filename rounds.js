@@ -18,8 +18,8 @@ const ENEMIES = {
   Boxer:    { fighter: "Boxer",    health: 0.85, damage: 0.75, coins: 50, cost: 3.5, from: 7 },
   Gunman:   { fighter: "Gunman",   health: 0.8,  damage: 0.65, coins: 60, cost: 4,   from: 8 },
   Footballer: { fighter: "Footballer", health: 0.8, damage: 0.65, coins: 60, cost: 4, from: 8 },
-  Cowboy:   { fighter: "Cowboy",   health: 0.8,  damage: 0.6,  coins: 75, cost: 5,   from: 10 },
-  Knight:   { fighter: "Knight",   health: 0.8,  damage: 0.55, coins: 70, cost: 4.5, from: 9 },
+  Cowboy:   { fighter: "Cowboy",   health: 0.8,  damage: 0.6,  coins: 75, cost: 5,   from: 11 },
+  Knight:   { fighter: "Knight",   health: 0.8,  damage: 0.55, coins: 70, cost: 4.5, from: 21 },
 };
 const MAX_ENEMIES = 4;
 const MAX_ENEMY_LEVEL = 10;
@@ -27,6 +27,7 @@ const HEALTH_PER_LEVEL = 0.08;
 const DAMAGE_PER_LEVEL = 0.06;
 
 function enemiesForRound(n) {
+  if (isBossRound(n)) return [];
   if (n === 1) return ["Guy"];
   if (n === 2) return ["BatGuy"];
   if (n === 3) return ["Guy", "Guy"];
