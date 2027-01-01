@@ -44,3 +44,18 @@ main { min-width: 0; }
 }
 #leaderboard { margin: 8px auto; border-collapse: collapse; }
 #leaderboard th, #leaderboard td { border: 1px solid black; padding: 2px 10px; }
+#account-screen { position: fixed; inset: 0; background: rgba(255, 255, 255, 0.85); display: flex; align-items: flex-start; justify-content: center; padding-top: 80px; z-index: 10; }
+#account-screen[hidden] { display: none; }
+#account-box { width: 400px; max-width: 95vw; background: white; border: 1px solid black; font-family: Arial, sans-serif; text-align: left; }
+#account-box * { font-family: Arial, sans-serif; box-sizing: border-box; }
+#account-title-row { display: flex; justify-content: space-between; align-items: center; padding: 5px 10px; border-bottom: 1px solid black; }
+#account-close { width: 29px; height: 29px; background: white; border: 1px solid black; }
+#account-body { padding: 22px 10px 10px; }
+#account-body label { display: block; margin-top: 12px; }
+#account-body label[hidden] { display: none; }
+#account-body input { display: block; width: 100%; height: 34px; margin-top: 3px; border: 1px solid black; border-radius: 0; font-size: 16px; }
+#account-submit { width: 100%; height: 29px; margin-top: 12px; background: white; border: 1px solid black; font-size: 15px; }
+#account-error { margin: 8px 0 0; text-align: center; color: #8a0000; font-size: 14px; }
+#account-error:empty { display: none; }
+#account-body a { display: block; margin-top: 10px; text-align: center; font-size: 14px; }
+#account-body a[hidden] { display: none; }

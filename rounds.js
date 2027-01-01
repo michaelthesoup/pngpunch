@@ -57,7 +57,10 @@ const SKILLS = {
 };
 
 const SAVE_KEY = "ball-battle-save-2";
-let progress = { coins: 0, owned: ["Guy"], selected: "Guy", best: 0, round: 1, skills: {}, playerName: "" };
+const freshProgress = () => ({ coins: 0, owned: ["Guy"], selected: "Guy", best: 0, round: 1, skills: {} });
+let account = null;
+let cloudSave = () => {};
+let progress = freshProgress();
 try {
   progress = { ...progress, ...JSON.parse(localStorage.getItem(SAVE_KEY)) };
 } catch (error) {
@@ -66,11 +69,13 @@ try {
 
 function save() {
   progress.round = round;
+  progress.savedAt = Date.now();
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(progress));
+    localStorage.setItem(account ? `${SAVE_KEY}:${account.uid}` : SAVE_KEY, JSON.stringify(progress));
   } catch (error) {
     console.warn("Couldn't save", error);
   }
+  cloudSave();
 }
 
 function skillsFor(name) {
@@ -263,28 +268,10 @@ function onFightEnd(winningTeam) {
   refresh();
 }
 
-let editingName = false;
-
 function displayName(ball) {
   if (ball.playerName) return ball.playerName;
-  return ball.isYou && progress.playerName ? progress.playerName : ball.name;
+  return ball.isYou && account ? account.name : ball.name;
 }
-
-$("name-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  const name = $("name-input").value.trim();
-  if (!name) return;
-  progress.playerName = name;
-  editingName = false;
-  save();
-  refresh();
-});
-
-$("change-name").addEventListener("click", () => {
-  editingName = true;
-  $("name-input").value = progress.playerName;
-  refresh();
-});
 
 let shownStats = "";
 
@@ -414,12 +401,8 @@ function refresh() {
   $("status").textContent = `Round ${round} | Coins: ${progress.coins} | Best: ${progress.best}`;
   $("start").hidden = online;
   $("start").textContent = rounds ? `Start round ${round}` : "Start";
-  $("start").disabled = rounds && ((running && !resting) || !progress.playerName);
+  $("start").disabled = rounds && running && !resting;
   $("auto-label").hidden = !rounds;
-  const naming = !progress.playerName || editingName;
-  $("name-form").hidden = !naming;
-  $("change-name").hidden = naming;
-  $("change-name").disabled = running && !resting;
   $("stop").hidden = online || rounds || !running;
   cheatsAllowed(!online);
   buildShop();
@@ -444,7 +427,7 @@ function setMode(newMode) {
     message.textContent = "Pick your opponents and press Start.";
   }
   refresh();
-  if (mode === "online") showLeaderboard();
+  if (boardMode !== mode) showLeaderboard();
 }
 
 function startFight() {
@@ -489,8 +472,7 @@ $("mode-online").addEventListener("click", () => setMode("online"));
 
 $("reset-save").addEventListener("click", () => {
   if (!confirm("Erase your coins and unlocked characters?")) return;
-  progress = { coins: 0, owned: ["Guy"], selected: "Guy", best: 0, round: 1, skills: {},
-               playerName: progress.playerName };
+  progress = freshProgress();
   round = 1;
   lineup = null;
   save();

@@ -38,12 +38,10 @@ function sendToHost(data) {
   send({ type: "input", held: [...heldKeys], cursor: localCursor(), ...data });
 }
 
-async function connectFirebase() {
+function connectFirebase() {
   if (!window.firebase || !firebaseConfig.apiKey) throw new Error("online isn't set up yet");
   if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
   db = firebase.firestore();
-  const auth = firebase.auth();
-  myId = (auth.currentUser || (await auth.signInAnonymously()).user).uid;
 }
 
 function onlineFighter(name) {
@@ -59,23 +57,24 @@ function setupLobby() {
 function refreshOnline() {
   if (mode !== "online") return;
   const banned = ONLINE_BANNED.includes(progress.selected);
-  $("find-match").disabled = Boolean(net) || banned || !progress.playerName;
-  $("find-match").textContent = banned ? `${progress.selected} isn't allowed online` : "Find opponent";
+  $("find-match").disabled = Boolean(net) || banned || !account;
+  $("find-match").textContent = !account ? "Log in to play online"
+    : banned ? `${progress.selected} isn't allowed online` : "Find opponent";
   $("leave-match").hidden = !net;
   $("leave-match").textContent = net?.started ? "Leave (counts as a loss)" : "Cancel";
 }
 
 async function findMatch() {
-  if (net || mode !== "online" || !progress.playerName || ONLINE_BANNED.includes(progress.selected)) return;
+  if (net || mode !== "online" || !account || ONLINE_BANNED.includes(progress.selected)) return;
   const session = net = { playing: false, started: false, out: { sounds: [], wounds: [] } };
   refresh();
   note("Looking for an opponent...");
 
   try {
-    await connectFirebase();
-    if (net !== session) return;
+    connectFirebase();
+    myId = account.uid;
 
-    const me = { uid: myId, name: progress.playerName, fighter: progress.selected };
+    const me = { uid: myId, name: account.name, fighter: progress.selected };
     const waiting = db.collection("matchmaking").doc("waiting");
     const own = db.collection("matches").doc();
     const claimed = await db.runTransaction(async (tx) => {
@@ -393,7 +392,8 @@ function lostConnection(session) {
 }
 
 function record(result) {
-  const name = progress.playerName;
+  if (!account) return Promise.resolve(null);
+  const name = account.name;
   writes = writes.then(() => {
     const doc = db.collection("players").doc(myId);
     return db.runTransaction(async (tx) => {
@@ -444,32 +444,6 @@ function leaveOnline() {
   net = null;
   running = false;
   setTimeout(() => abandon(session), 200);
-}
-
-async function showLeaderboard() {
-  const table = $("leaderboard");
-  const row = (cells, tag = "td") => {
-    const line = document.createElement("tr");
-    line.append(...cells.map((value) => {
-      const cell = document.createElement(tag);
-      cell.textContent = value;
-      return cell;
-    }));
-    return line;
-  };
-
-  try {
-    await connectFirebase();
-    const found = await db.collection("players").orderBy("best", "desc").limit(10).get();
-    const rows = found.docs.map((doc, i) => {
-      const player = doc.data();
-      return row([i + 1, player.name + (doc.id === myId ? " (you)" : ""), player.best, player.streak]);
-    });
-    table.replaceChildren(row(["#", "Name", "Best", "Now"], "th"), ...rows);
-  } catch (error) {
-    console.warn(error);
-    table.replaceChildren(row([`Couldn't load: ${error.message}`]));
-  }
 }
 
 $("find-match").addEventListener("click", () => {

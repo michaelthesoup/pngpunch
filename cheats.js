@@ -65,6 +65,7 @@ cheatForm.addEventListener("submit", (event) => {
     return;
   }
   const result = CHEATS[command](amount);
+  progress.cheated = true;
   save();
   setMode(mode);
   cheatNote.textContent = result;

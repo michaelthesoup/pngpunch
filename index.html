@@ -13,6 +13,16 @@
     <button id="mode-sandbox">Sandbox</button>
     <button id="mode-online">Online</button>
   </p>
+  <p id="account-bar">
+    <span id="logged-out">
+      <button id="open-login">Log in</button>
+      <button id="open-signup">Create profile</button>
+    </span>
+    <span id="logged-in" hidden>
+      Signed in as <b id="account-name"></b>
+      <button id="log-out">Log out</button>
+    </span>
+  </p>
   <hr>
 
   <div class="layout">
@@ -44,13 +54,8 @@
       </p>
       <canvas id="arena" width="700" height="700"></canvas>
       <p id="message"></p>
-      <form id="name-form">
-        Your name: <input id="name-input" maxlength="14" autocomplete="off" required>
-        <button>OK</button>
-      </form>
       <p id="round-info">
         <b id="status"></b>
-        <button id="change-name">Change name</button>
       </p>
       <p>
         <button id="start">Start</button>
@@ -64,13 +69,16 @@
           <button id="find-match">Find opponent</button>
           <button id="leave-match" hidden>Cancel</button>
         </p>
-        <b>Win streak leaderboard</b>
-        <table id="leaderboard"></table>
       </div>
       <p>WASD dashes. Tap Space just before a hit to parry, or hold it to block.<br>
        You'll face whatever's near your cursor.<br>
       Click to fire a gun, swing a bat or sword, or kick a football. As Guy, press E to pick up or throw a weapon.<br>
       Move your cursor off the arena and your weapon attacks by itself.</p>
+      <div id="leaderboard-box" hidden>
+        <b id="leaderboard-title"></b>
+        <table id="leaderboard"></table>
+        <p id="leaderboard-note">Log in to get your name on the leaderboard.</p>
+      </div>
       <form id="cheat-form" hidden>
         Cheats: <input id="cheat-input" autocomplete="off">
         <button>Enter</button>
@@ -83,6 +91,24 @@
       <ul id="shop-list"></ul>
       <button id="reset-save">Reset progress</button>
     </aside>
+  </div>
+
+  <div id="account-screen" hidden>
+    <form id="account-box">
+      <div id="account-title-row">
+        <b id="account-title"></b>
+        <button type="button" id="account-close">x</button>
+      </div>
+      <div id="account-body">
+        <label id="username-field">username:<input id="account-username" maxlength="14" autocomplete="username"></label>
+        <label id="email-field">email:<input type="email" id="account-email" autocomplete="email"></label>
+        <label id="password-field">password:<input type="password" id="account-password"></label>
+        <button id="account-submit"></button>
+        <p id="account-error"></p>
+        <a href="#" id="account-switch"></a>
+        <a href="#" id="account-forgot">forgot your password?</a>
+      </div>
+    </form>
   </div>
 
   <script src="fighters.js"></script>
@@ -99,7 +125,9 @@
   <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore-compat.js"></script>
   <script src="firebase-config.js"></script>
   <script src="online.js"></script>
+  <script src="leaderboard.js"></script>
   <script src="cheats.js"></script>
   <script src="rounds.js"></script>
+  <script src="account.js"></script>
 </body>
 </html>

@@ -40,6 +40,9 @@ function sendWave() {
   });
 
   message.textContent = `Round ${round}: fight!`;
+  progress.best = Math.max(progress.best, round);
+  save();
+  submitRound();
   sounds.start();
   refresh();
 }
@@ -50,7 +53,6 @@ function rememberHealth() {
 }
 
 function finishWave() {
-  progress.best = Math.max(progress.best, round);
   round++;
   resting = true;
   healTicks = BREAK_TICKS;

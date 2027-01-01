@@ -685,7 +685,7 @@ canvas.addEventListener("pointerdown", (event) => {
 });
 canvas.addEventListener("pointerleave", () => { pointer = null; });
 
-const isTyping = (element) => element.tagName === "INPUT" && ["text", "number"].includes(element.type);
+const isTyping = (element) => element.tagName === "INPUT" && ["text", "number", "email", "password"].includes(element.type);
 
 document.addEventListener("keydown", (event) => {
   if (isTyping(event.target)) return;

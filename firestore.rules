@@ -1,8 +1,136 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // ---- who is the admin ----
+    // These must be the login emails of admin accounts that ALREADY EXIST
+    // (username + "@nailmaker.local", lowercase). If one of these usernames has
+    // never been registered, anyone could sign up with it and become admin:
+    // delete any entry you haven't actually registered.
+    function isAdmin() {
+      return request.auth != null
+          && request.auth.token.email in ['nailmaker@nailmaker.local'];
+    }
+
+    // Kicked players can't post scores until the admin restores them.
     function signedIn() {
-      return request.auth != null;
+      return request.auth != null && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    function isMember() {
+      return signedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    function isBanned() {
+      return exists(/databases/$(database)/documents/banned/$(request.auth.uid));
+    }
+
+    function validScore() {
+      return request.resource.data.keys().hasOnly(['name', 'score', 'uid', 'karma', 'timeSec', 'weekId', 'updatedAt'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.name is string
+          && request.resource.data.name.size() >= 1
+          && request.resource.data.name.size() <= 30
+          && request.resource.data.name.matches('[A-Za-z0-9_. -]+')
+          && request.resource.data.score is number
+          && request.resource.data.score >= 0
+          && request.resource.data.karma is number
+          && request.resource.data.karma >= 0
+          && request.resource.data.karma <= 100000000
+          && request.resource.data.updatedAt == request.time
+          && (resource == null || request.resource.data.score > resource.data.score);
+    }
+
+    match /scores/{uid} {
+      allow read: if true;
+      allow write: if isMember()
+                   && ((request.auth.uid == uid && !isBanned() && validScore()) || isAdmin())
+                   && request.resource.data.score is number
+                   && request.resource.data.score >= 0;
+      allow delete: if isAdmin();
+    }
+    // Saves: the owner reads and writes their own. The admin can READ (never write) any save, so the
+    // admin panel can raise leaderboard scores to each player's current life.
+    match /saves/{uid} {
+      allow read: if isMember() && (request.auth.uid == uid || isAdmin());
+      allow write: if isMember() && request.auth.uid == uid;
+    }
+
+    // ---- weekly leaderboard ----
+    match /weeks/{weekId}/scores/{uid} {
+      allow read: if true;
+      allow write: if isMember()
+                   && ((request.auth.uid == uid && !isBanned() && validScore()
+                        && request.resource.data.weekId == weekId
+                        && request.resource.data.timeSec is number
+                        && request.resource.data.timeSec >= 0
+                        && request.resource.data.timeSec <= 1300000) || isAdmin())
+                   && request.resource.data.uid == uid
+                   && request.resource.data.score is number
+                   && request.resource.data.score >= 0;
+      allow delete: if isAdmin();
+    }
+
+    // ---- public player profiles ----
+    match /profiles/{uid} {
+      allow read: if true;
+      allow write: if (isMember() && request.auth.uid == uid) || isAdmin();
+    }
+
+    // ---- NEW: medallions. Everyone reads; ONLY the admin account writes. ----
+    match /medallions/{id} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    // ---- NEW: gifts from the admin. Only the admin creates them; the receiving
+    // player reads and deletes (claims) their own. ----
+    match /gifts/{uid}/items/{id} {
+      allow create: if isAdmin();
+      allow read, delete: if isMember() && request.auth.uid == uid;
+    }
+
+    // ---- NEW: banned players. Logged-in players may READ the list (the leaderboards use it to leave kicked
+    // players off); only the admin writes it. ----
+    match /renames/{uid} {
+      allow read: if isMember() && (request.auth.uid == uid || isAdmin());
+      allow write: if isAdmin();
+    }
+
+    match /banned/{uid} {
+      allow read: if isMember();
+      allow write: if isAdmin();
+    }
+
+    // ---- NEW: online presence (the green dots). Logged-in players read; each writes only their own heartbeat. ----
+    match /presence/{uid} {
+      allow read: if isMember();
+      allow write: if isMember() && request.auth.uid == uid;
+    }
+
+    // ---- NEW: global chat. Logged-in players read and post; only the admin deletes.
+    // A message must be exactly { uid, name, text, createdAt }, sent as yourself, 1-200 characters,
+    // stamped with the server's time, and kicked (banned) players can't post. ----
+    match /chat/{id} {
+      allow read: if isMember();
+      allow create: if isMember()
+                    && !isBanned()
+                    && request.resource.data.keys().hasOnly(['uid', 'name', 'text', 'createdAt'])
+                    && request.resource.data.uid == request.auth.uid
+                    && request.resource.data.name is string
+                    && request.resource.data.name.size() <= 30
+          && request.resource.data.name.matches('[A-Za-z0-9_. -]+')
+                    && request.resource.data.text is string
+                    && request.resource.data.text.size() >= 1
+                    && request.resource.data.text.size() <= 200
+                    && request.resource.data.createdAt == request.time;
+      allow delete: if isAdmin();
+    }
+
+    // ---- NEW: site config, e.g. the news ticker. Logged-in players read; admin writes. ----
+    match /config/{doc} {
+      allow read: if isMember();
+      allow write: if isAdmin();
     }
 
     match /players/{id} {
@@ -13,7 +141,8 @@ service cloud.firestore {
           && p.name is string && p.name.size() > 0 && p.name.size() <= 14
           && p.streak is int && p.streak >= 0
           && p.best is int && p.best >= p.streak
-          && p.pending is bool;
+          && p.pending is bool
+          && p.name == get(/databases/$(database)/documents/pngpong_saves/$(id)).data.name;
       }
 
       allow read: if true;
@@ -23,6 +152,44 @@ service cloud.firestore {
         && request.resource.data.streak <= resource.data.streak + 1
         && request.resource.data.best >= resource.data.best
         && request.resource.data.best <= resource.data.best + 1;
+    }
+
+    match /pngpong_usernames/{name} {
+      allow read: if true;
+      allow create: if signedIn() && name == name.lower() && name.size() <= 14
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == request.auth.uid;
+    }
+
+    match /pngpong_saves/{uid} {
+      function validSave() {
+        let s = request.resource.data;
+        return s.keys().hasOnly(['name', 'data', 'savedAt'])
+          && s.name is string && s.name.size() > 0 && s.name.size() <= 14
+          && s.name.matches('[A-Za-z0-9_. -]+')
+          && s.data is string && s.data.size() <= 20000
+          && s.savedAt is number;
+      }
+
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn() && request.auth.uid == uid && validSave()
+        && getAfter(/databases/$(database)/documents/pngpong_usernames/$(request.resource.data.name.lower())).data.uid == request.auth.uid;
+      allow update: if signedIn() && request.auth.uid == uid && validSave()
+        && request.resource.data.name == resource.data.name;
+    }
+
+    match /pngpong_rounds/{uid} {
+      function validRound() {
+        let r = request.resource.data;
+        return r.keys().hasOnly(['name', 'round'])
+          && r.round is int && r.round >= 1 && r.round <= 1000
+          && r.name == get(/databases/$(database)/documents/pngpong_saves/$(uid)).data.name;
+      }
+
+      allow read: if true;
+      allow create: if signedIn() && request.auth.uid == uid && validRound();
+      allow update: if signedIn() && request.auth.uid == uid && validRound()
+        && request.resource.data.round >= resource.data.round;
     }
 
     match /matchmaking/{id} {
